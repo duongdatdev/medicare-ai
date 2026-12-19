@@ -53,14 +53,14 @@ class CircularGuidePainter extends CustomPainter {
     final innerRadius = geometry.innerRadius;
     final ringColor = LesionCameraPalette.ringColorFor(guidance);
 
-    // Subtle dark casing under outer circle for contrast on light skin.
+    // Soft dark halo under outer circle for contrast on light skin.
     canvas.drawCircle(
       center,
       outerRadius,
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.30)
+        ..color = Colors.black.withValues(alpha: 0.18)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 4.8,
+        ..strokeWidth = 4.0,
     );
     canvas.drawCircle(
       center,
@@ -68,7 +68,7 @@ class CircularGuidePainter extends CustomPainter {
       Paint()
         ..color = ringColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.8,
+        ..strokeWidth = 2.6,
     );
 
     // Concentric dashed white inner circle (always white).
@@ -133,9 +133,9 @@ class CircularGuidePainter extends CustomPainter {
     final sweep = step * 0.56;
 
     final casingPaint = Paint()
-      ..color = Colors.black.withValues(alpha: 0.30)
+      ..color = Colors.black.withValues(alpha: 0.22)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth + 1.8
+      ..strokeWidth = strokeWidth + 1.1
       ..strokeCap = StrokeCap.round;
 
     final dashPaint = Paint()
@@ -163,22 +163,22 @@ class CircularGuidePainter extends CustomPainter {
       5 * math.pi / 4,
       7 * math.pi / 4,
     ];
-    final startDist = outerRadius - 2;
-    final endDist = outerRadius + 24;
+    final startDist = outerRadius + 10;
+    final endDist = outerRadius + 32;
     const headLen = 11.0;
     const headSpread = 0.62;
 
     final shadowPaint = Paint()
-      ..color = Colors.black.withValues(alpha: 0.30)
+      ..color = Colors.black.withValues(alpha: 0.18)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.6
+      ..strokeWidth = 3.8
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
     final arrowPaint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.6
+      ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
@@ -607,9 +607,9 @@ class LesionCameraBottomPanel extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             20,
-            includeTopCorners ? 20 : 6,
+            includeTopCorners ? 26 : 14,
             20,
-            16,
+            24,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -659,7 +659,7 @@ class LesionCameraBottomPanel extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 24),
               // Bottom action row: Thư viện | Shutter | Trợ giúp
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,

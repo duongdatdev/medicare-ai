@@ -160,12 +160,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Chụp ảnh vùng tổn thương'), findsOneWidget);
+      expect(find.text('Chụp vùng da'), findsOneWidget);
       expect(
         find.text('Thiết bị hiện không có camera khả dụng để quét trực tiếp.'),
         findsOneWidget,
       );
       expect(find.text('Mở camera hệ thống'), findsOneWidget);
+      expect(find.text('Chọn từ Thư viện'), findsOneWidget);
       expect(find.text('Hướng dẫn chụp ảnh chuẩn'), findsOneWidget);
     },
   );

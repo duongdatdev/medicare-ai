@@ -8,15 +8,22 @@ import 'package:image_picker/image_picker.dart';
 
 import '../theme/app_colors.dart';
 import '../utils/lesion_frame_analyzer.dart';
+import '../utils/lesion_guidance.dart';
+import '../utils/lesion_guide_geometry.dart';
+import '../widgets/lesion_camera_widgets.dart';
 import '../widgets/lesion_check_widgets.dart';
 import 'lesion_frame_review_screen.dart';
 
-/// In-app camera screen with 1:1 framing guide, capture tips, real-time
-/// lighting/sharpness/alignment checks, and post-capture review.
+/// In-app camera screen with circular framing guide, real-time quality checks
+/// (lighting, centering, sharpness), gallery review, help sheet, and
+/// post-capture confirmation.
 class LesionCameraScreen extends StatefulWidget {
   const LesionCameraScreen({
     this.camerasLoader,
     this.initialError,
+    this.imagePicker,
+    this.previewOverride,
+    this.simulatedGuidance,
     super.key,
   });
 
@@ -26,30 +33,48 @@ class LesionCameraScreen extends StatefulWidget {
   /// Optional initial error message (primarily for widget testing fallback UI).
   final String? initialError;
 
+  /// Optional override for picking images from gallery or system camera.
+  final Future<XFile?> Function(ImageSource source)? imagePicker;
+
+  /// Optional simulated camera viewport background for UI review and tests.
+  final Widget? previewOverride;
+
+  /// Optional simulated guidance state for UI review and widget tests.
+  final LesionCaptureGuidance? simulatedGuidance;
+
   @override
   State<LesionCameraScreen> createState() => _LesionCameraScreenState();
 }
 
 class _LesionCameraScreenState extends State<LesionCameraScreen>
     with WidgetsBindingObserver {
-  static const _guideFraction = 0.72;
   static const _streamInterval = Duration(milliseconds: 350);
+  static const _streamWatchdogTimeout = Duration(milliseconds: 2500);
+  static const _topBarContentHeight = 56.0;
+  static const _bottomCapHeight = 24.0;
+
+  final LesionGuidanceTracker _guidanceTracker = LesionGuidanceTracker();
+  final ImagePicker _defaultPicker = ImagePicker();
 
   CameraController? _controller;
   bool _initializing = true;
+  bool _initInProgress = false;
+  bool _disposedForLifecycle = false;
+  bool _openingExternalPicker = false;
+  int _initGeneration = 0;
   String? _errorMessage;
 
   bool _flashOn = false;
-  bool _showFullGuide = false;
   bool _capturing = false;
   bool _streaming = false;
   bool _analyzingFrame = false;
   DateTime _lastAnalyzedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _streamWatchdog;
 
-  LesionFrameAnalysis? _liveAnalysis;
   Uint8List? _capturedBytes;
   LesionFrameAnalysis? _capturedAnalysis;
   Size _previewViewportSize = Size.zero;
+  double _topSafeInset = 0.0;
   Offset? _focusTapPosition;
   Timer? _focusIndicatorTimer;
 
@@ -60,6 +85,13 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     if (widget.initialError != null) {
       _initializing = false;
       _errorMessage = widget.initialError;
+      _guidanceTracker.markStreamUnavailable();
+    } else if (widget.previewOverride != null) {
+      _initializing = false;
+      _errorMessage = null;
+      if (widget.simulatedGuidance == null) {
+        _guidanceTracker.markStreamUnavailable();
+      }
     } else {
       _initCamera();
     }
@@ -69,25 +101,71 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _focusIndicatorTimer?.cancel();
+    _cancelStreamWatchdog();
+    _initGeneration++;
     _disposeController();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final controller = _controller;
-    if (controller == null || !controller.value.isInitialized) return;
-    if (state == AppLifecycleState.inactive) {
-      _disposeController();
-    } else if (state == AppLifecycleState.resumed && _capturedBytes == null) {
-      _initCamera();
+    if (widget.previewOverride != null || widget.initialError != null) return;
+
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      if (!_openingExternalPicker && (_controller != null || _initInProgress)) {
+        _initGeneration++;
+        _initInProgress = false;
+        _disposedForLifecycle = true;
+        _resetLiveGuidance();
+        _disposeController();
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      if (!_openingExternalPicker &&
+          _capturedBytes == null &&
+          _disposedForLifecycle &&
+          !_initInProgress &&
+          _controller == null) {
+        _disposedForLifecycle = false;
+        _initCamera();
+      }
     }
   }
 
+  void _armStreamWatchdog() {
+    _streamWatchdog?.cancel();
+    _streamWatchdog = Timer(_streamWatchdogTimeout, () {
+      if (!mounted ||
+          !_streaming ||
+          _capturedBytes != null ||
+          widget.simulatedGuidance != null) {
+        return;
+      }
+      setState(() {
+        _guidanceTracker.markStreamUnavailable();
+      });
+    });
+  }
+
+  void _cancelStreamWatchdog() {
+    _streamWatchdog?.cancel();
+    _streamWatchdog = null;
+  }
+
+  void _resetLiveGuidance({bool streamAvailable = true}) {
+    _cancelStreamWatchdog();
+    _lastAnalyzedAt = DateTime.fromMillisecondsSinceEpoch(0);
+    _guidanceTracker.reset(streamAvailable: streamAvailable);
+  }
+
   Future<void> _disposeController() async {
+    _cancelStreamWatchdog();
     final controller = _controller;
     _controller = null;
-    if (controller == null) return;
+    if (controller == null) {
+      _streaming = false;
+      return;
+    }
     try {
       if (_streaming && controller.value.isStreamingImages) {
         await controller.stopImageStream();
@@ -100,19 +178,32 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
   }
 
   Future<void> _initCamera() async {
-    setState(() {
-      _initializing = true;
-      _errorMessage = null;
-    });
+    if (_initInProgress) return;
+    _initInProgress = true;
+    final generation = ++_initGeneration;
+    _disposedForLifecycle = false;
+
+    if (mounted) {
+      setState(() {
+        _initializing = true;
+        _errorMessage = null;
+        _resetLiveGuidance();
+      });
+    }
     await _disposeController();
+    if (!mounted || generation != _initGeneration) {
+      if (generation == _initGeneration) _initInProgress = false;
+      return;
+    }
 
     try {
       final loader = widget.camerasLoader ?? availableCameras;
       final cameras = await loader();
-      if (!mounted) return;
+      if (!mounted || generation != _initGeneration) return;
       if (cameras.isEmpty) {
         setState(() {
           _initializing = false;
+          _guidanceTracker.markStreamUnavailable();
           _errorMessage =
               'Thiết bị hiện không có camera khả dụng để quét trực tiếp.';
         });
@@ -136,7 +227,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       );
 
       await controller.initialize();
-      if (!mounted) {
+      if (!mounted || generation != _initGeneration) {
         await controller.dispose();
         return;
       }
@@ -146,22 +237,28 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       setState(() => _initializing = false);
       await _startStream();
     } on CameraException catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _initGeneration) return;
       final denied = e.code.toLowerCase().contains('access') ||
           e.code.toLowerCase().contains('permission');
       setState(() {
         _initializing = false;
+        _guidanceTracker.markStreamUnavailable();
         _errorMessage = denied
             ? 'Ứng dụng chưa được cấp quyền Camera. Vui lòng cấp quyền trong Cài đặt hoặc dùng ảnh từ Thư viện.'
             : 'Không thể khởi động camera (${e.description ?? e.code}).';
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _initGeneration) return;
       setState(() {
         _initializing = false;
+        _guidanceTracker.markStreamUnavailable();
         _errorMessage =
             'Không thể mở camera trực tiếp trên thiết bị này.';
       });
+    } finally {
+      if (generation == _initGeneration) {
+        _initInProgress = false;
+      }
     }
   }
 
@@ -176,12 +273,18 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     try {
       _streaming = true;
       await controller.startImageStream(_onCameraImage);
+      _armStreamWatchdog();
     } catch (_) {
       _streaming = false;
+      _cancelStreamWatchdog();
+      if (mounted && widget.simulatedGuidance == null) {
+        setState(() => _guidanceTracker.markStreamUnavailable());
+      }
     }
   }
 
   Future<void> _stopStream() async {
+    _cancelStreamWatchdog();
     final controller = _controller;
     if (controller == null || !_streaming) return;
     _streaming = false;
@@ -192,8 +295,53 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     } catch (_) {}
   }
 
+  LesionGuideGeometry _currentGuideGeometry([Size? sizeOverride]) {
+    final viewportSize = sizeOverride ?? _previewViewportSize;
+    return LesionGuideGeometry.compute(
+      viewportSize: viewportSize,
+      topReserved: _topSafeInset + _topBarContentHeight,
+      bottomReserved: _bottomCapHeight,
+    );
+  }
+
+  Rect _normalizedGuideCropRect() {
+    final controller = _controller;
+    if (controller == null ||
+        !controller.value.isInitialized ||
+        _previewViewportSize.isEmpty) {
+      return Rect.fromCenter(
+        center: const Offset(0.5, 0.5),
+        width: LesionGuideGeometry.defaultOuterWidthFraction,
+        height: LesionGuideGeometry.defaultOuterWidthFraction,
+      );
+    }
+
+    final previewSize = controller.value.previewSize;
+    if (previewSize == null || previewSize.isEmpty) {
+      return Rect.fromCenter(
+        center: const Offset(0.5, 0.5),
+        width: LesionGuideGeometry.defaultOuterWidthFraction,
+        height: LesionGuideGeometry.defaultOuterWidthFraction,
+      );
+    }
+
+    return _currentGuideGeometry().normalizedOrientedCropRect(
+      rawPreviewSize: previewSize,
+    );
+  }
+
   void _onCameraImage(CameraImage image) {
-    if (!mounted || _capturedBytes != null || _analyzingFrame) return;
+    final controller = _controller;
+    if (!mounted ||
+        controller == null ||
+        _capturedBytes != null ||
+        _analyzingFrame ||
+        widget.simulatedGuidance != null) {
+      return;
+    }
+
+    _armStreamWatchdog();
+
     final now = DateTime.now();
     if (now.difference(_lastAnalyzedAt) < _streamInterval) return;
 
@@ -201,6 +349,24 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     _lastAnalyzedAt = now;
 
     try {
+      final previewSize = controller.value.previewSize;
+      final normRect =
+          (previewSize != null &&
+              !previewSize.isEmpty &&
+              !_previewViewportSize.isEmpty)
+          ? _currentGuideGeometry().normalizedOrientedCropRect(
+              rawPreviewSize: previewSize,
+            )
+          : null;
+      final rotationDegrees = !_previewViewportSize.isEmpty
+          ? LesionGuideGeometry.resolveBufferRotationDegrees(
+              rawWidth: image.width,
+              rawHeight: image.height,
+              viewportSize: _previewViewportSize,
+              sensorOrientation: controller.description.sensorOrientation,
+            )
+          : 0;
+
       Uint8List? grid;
       if ((image.format.group == ImageFormatGroup.yuv420 ||
               image.format.group == ImageFormatGroup.nv21) &&
@@ -212,7 +378,9 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
           height: image.height,
           bytesPerRow: plane.bytesPerRow,
           bytesPerPixel: plane.bytesPerPixel ?? 1,
-          guideFraction: _guideFraction,
+          guideFraction: LesionGuideGeometry.defaultOuterWidthFraction,
+          normalizedRect: normRect,
+          rotationDegrees: rotationDegrees,
         );
       } else if (image.format.group == ImageFormatGroup.bgra8888 &&
           image.planes.isNotEmpty) {
@@ -222,13 +390,23 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
           width: image.width,
           height: image.height,
           bytesPerRow: plane.bytesPerRow,
-          guideFraction: _guideFraction,
+          guideFraction: LesionGuideGeometry.defaultOuterWidthFraction,
+          normalizedRect: normRect,
+          rotationDegrees: rotationDegrees,
         );
       }
 
       if (grid != null && mounted) {
-        final analysis = LesionFrameAnalyzer.analyzeLumaGrid(grid);
-        setState(() => _liveAnalysis = analysis);
+        final analysis = LesionFrameAnalyzer.analyzeLumaGrid(
+          grid,
+          circularMask: true,
+        );
+        // Never infer moveCloser from blur or single-spot area on real frames.
+        final prevState = _guidanceTracker.state;
+        final nextState = _guidanceTracker.addAnalysis(analysis);
+        if (nextState != prevState) {
+          setState(() {});
+        }
       }
     } finally {
       _analyzingFrame = false;
@@ -274,52 +452,6 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     } catch (_) {}
   }
 
-  Rect _normalizedGuideCropRect() {
-    final controller = _controller;
-    if (controller == null ||
-        !controller.value.isInitialized ||
-        _previewViewportSize.isEmpty) {
-      return Rect.fromCenter(
-        center: const Offset(0.5, 0.5),
-        width: _guideFraction,
-        height: _guideFraction,
-      );
-    }
-
-    final previewSize = controller.value.previewSize;
-    if (previewSize == null || previewSize.isEmpty) {
-      return Rect.fromCenter(
-        center: const Offset(0.5, 0.5),
-        width: _guideFraction,
-        height: _guideFraction,
-      );
-    }
-
-    final vw = _previewViewportSize.width;
-    final vh = _previewViewportSize.height;
-    final portraitViewport = vh >= vw;
-    final orientedW = portraitViewport
-        ? math.min(previewSize.width, previewSize.height)
-        : math.max(previewSize.width, previewSize.height);
-    final orientedH = portraitViewport
-        ? math.max(previewSize.width, previewSize.height)
-        : math.min(previewSize.width, previewSize.height);
-
-    final coverScale = math.max(vw / orientedW, vh / orientedH);
-    final renderedW = orientedW * coverScale;
-    final renderedH = orientedH * coverScale;
-    final guideSide = math.min(vw, vh) * _guideFraction;
-
-    final fracW = (guideSide / renderedW).clamp(0.15, 1.0);
-    final fracH = (guideSide / renderedH).clamp(0.15, 1.0);
-
-    return Rect.fromCenter(
-      center: const Offset(0.5, 0.5),
-      width: fracW,
-      height: fracH,
-    );
-  }
-
   Future<void> _capture() async {
     final controller = _controller;
     if (controller == null ||
@@ -348,6 +480,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Chụp ảnh thất bại: $error')),
         );
+        _resetLiveGuidance();
         await _startStream();
       }
     } finally {
@@ -359,9 +492,13 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     setState(() {
       _capturedBytes = null;
       _capturedAnalysis = null;
-      _liveAnalysis = null;
+      _resetLiveGuidance();
     });
-    await _startStream();
+    if (_controller != null && _controller!.value.isInitialized) {
+      await _startStream();
+    } else if (widget.previewOverride == null && widget.initialError == null) {
+      await _initCamera();
+    }
   }
 
   void _confirmCaptured() {
@@ -378,27 +515,109 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     );
   }
 
-  Future<void> _openFallbackSystemCamera() async {
-    final picked = await ImagePicker().pickImage(
-      source: ImageSource.camera,
-      maxWidth: 1600,
+  Future<XFile?> _defaultPickImage(ImageSource source) {
+    return _defaultPicker.pickImage(
+      source: source,
+      maxWidth: source == ImageSource.gallery ? 2048 : 1600,
     );
-    if (picked == null || !mounted) return;
-    final bytes = await picked.readAsBytes();
-    if (!mounted) return;
-    final reviewed = await Navigator.push<LesionImageResult>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => LesionFrameReviewScreen(
-          imageBytes: bytes,
-          filename: picked.name,
-          title: 'Kiểm tra khung hình ảnh chụp',
-          retakeLabel: 'Chụp lại',
+  }
+
+  Future<void> _openGallery() async {
+    if (_openingExternalPicker) return;
+    _openingExternalPicker = true;
+    await _stopStream();
+    if (mounted) {
+      setState(() => _resetLiveGuidance());
+    }
+
+    try {
+      final picker = widget.imagePicker ?? _defaultPickImage;
+      final picked = await picker(ImageSource.gallery);
+      if (!mounted) return;
+      if (picked == null) {
+        await _resumePreviewAfterPicker();
+        return;
+      }
+
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+      final safeName = picked.name.trim().isEmpty
+          ? 'lesion_${DateTime.now().millisecondsSinceEpoch}.jpg'
+          : picked.name;
+      final reviewed = await Navigator.push<LesionImageResult>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => LesionFrameReviewScreen(
+            imageBytes: bytes,
+            filename: safeName,
+          ),
         ),
+      );
+      if (reviewed != null && mounted) {
+        Navigator.pop(context, reviewed);
+        return;
+      }
+      if (mounted) {
+        await _resumePreviewAfterPicker();
+      }
+    } finally {
+      _openingExternalPicker = false;
+    }
+  }
+
+  Future<void> _resumePreviewAfterPicker() async {
+    if (widget.previewOverride != null) {
+      if (mounted && widget.simulatedGuidance == null) {
+        setState(() => _guidanceTracker.markStreamUnavailable());
+      }
+      return;
+    }
+    if (widget.initialError != null || _errorMessage != null) return;
+
+    if (_controller != null && _controller!.value.isInitialized) {
+      await _startStream();
+    } else {
+      await _initCamera();
+    }
+  }
+
+  void _openHelp() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
+      builder: (_) => const LesionCaptureHelpSheet(),
     );
-    if (reviewed != null && mounted) {
-      Navigator.pop(context, reviewed);
+  }
+
+  Future<void> _openFallbackSystemCamera() async {
+    if (_openingExternalPicker) return;
+    _openingExternalPicker = true;
+    try {
+      final picker = widget.imagePicker ?? _defaultPickImage;
+      final picked = await picker(ImageSource.camera);
+      if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+      final reviewed = await Navigator.push<LesionImageResult>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => LesionFrameReviewScreen(
+            imageBytes: bytes,
+            filename: picked.name,
+            title: 'Kiểm tra khung hình ảnh chụp',
+            retakeLabel: 'Chụp lại',
+          ),
+        ),
+      );
+      if (reviewed != null && mounted) {
+        Navigator.pop(context, reviewed);
+      }
+    } finally {
+      _openingExternalPicker = false;
     }
   }
 
@@ -411,220 +630,270 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
   }
 
   Widget _buildLiveScanner(BuildContext context) {
-    final analysis = _liveAnalysis;
-    final frameColor = analysis == null
-        ? Colors.white
-        : (analysis.isReady ? AppColors.successFg : AppColors.warningFg);
+    _topSafeInset = MediaQuery.paddingOf(context).top;
+    final activeGuidance = widget.simulatedGuidance ?? _guidanceTracker.state;
+
+    if (_errorMessage != null) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: SafeArea(
+          child: Column(
+            children: [
+              _buildFallbackHeader(context),
+              Expanded(child: _buildFallbackView(context)),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final cameraReady =
+        _controller != null && _controller!.value.isInitialized && !_initializing;
+    final previewReady = cameraReady || widget.previewOverride != null;
 
     return Scaffold(
       backgroundColor: Colors.black,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Top bar
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Đóng',
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close, color: Colors.white),
-                  ),
-                  const Expanded(
-                    child: Text(
-                      'Chụp ảnh vùng tổn thương',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  if (_controller != null && _controller!.value.isInitialized)
-                    IconButton(
-                      tooltip: _flashOn ? 'Tắt đèn flash' : 'Bật đèn flash',
-                      onPressed: _toggleFlash,
-                      icon: Icon(
-                        _flashOn ? Icons.flash_on : Icons.flash_off,
-                        color: _flashOn ? AppColors.warningFg : Colors.white,
-                      ),
-                    ),
-                  TextButton.icon(
-                    onPressed: () =>
-                        setState(() => _showFullGuide = !_showFullGuide),
-                    icon: Icon(
-                      _showFullGuide ? Icons.expand_less : Icons.help_outline,
-                      color: Colors.white,
-                      size: 19,
-                    ),
-                    label: Text(
-                      _showFullGuide ? 'Thu gọn' : 'Hướng dẫn',
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+      body: Column(
+        children: [
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final viewportSize = constraints.biggest;
+                _previewViewportSize = viewportSize;
+                final geometry = _currentGuideGeometry(viewportSize);
 
-            // Viewfinder + Overlay
-            Expanded(
-              child: _initializing
-                  ? const Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          CircularProgressIndicator(color: Colors.white),
-                          SizedBox(height: 12),
-                          Text(
-                            'Đang khởi động camera…',
-                            style: TextStyle(color: Colors.white70),
-                          ),
-                        ],
-                      ),
-                    )
-                  : _errorMessage != null
-                      ? _buildFallbackView(context)
-                      : _buildCameraViewport(frameColor),
-            ),
-
-            // Bottom live check + shutter
-            if (!_initializing && _errorMessage == null)
-              Container(
-                color: const Color(0xFF0F172A),
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                return Stack(
+                  fit: StackFit.expand,
                   children: [
-                    LesionCheckBadges(analysis: analysis, darkSurface: true),
-                    const SizedBox(height: 14),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        _ShutterButton(
-                          ready: analysis?.isReady ?? false,
-                          busy: _capturing,
-                          onPressed: _capturing ? null : _capture,
+                    // 1. Camera preview or simulated viewport
+                    _buildCameraViewport(viewportSize),
+
+                    // 2. Subtle top dark scrim for crisp header contrast
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: _topSafeInset + 84,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.black.withValues(alpha: 0.50),
+                                Colors.transparent,
+                              ],
+                            ),
+                          ),
                         ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      (analysis?.isReady ?? false)
-                          ? 'Khung hình đã khớp — nhấn để chụp'
-                          : 'Nhấn nút tròn để chụp (khuyến nghị căn đạt chuẩn xanh)',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.72),
-                        fontSize: 11.5,
+
+                    // 3. Tap-to-focus surface
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onTapDown: _onTapToFocus,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+
+                    // 4. Circular guide overlay (no square frame or floating cards)
+                    IgnorePointer(
+                      child: CustomPaint(
+                        painter: CircularGuidePainter(
+                          guidance: activeGuidance,
+                          geometry: geometry,
+                        ),
+                      ),
+                    ),
+
+                    // 5. Focus tap ring
+                    if (_focusTapPosition != null)
+                      Positioned(
+                        left: _focusTapPosition!.dx - 24,
+                        top: _focusTapPosition!.dy - 24,
+                        child: IgnorePointer(
+                          child: Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.amberAccent,
+                                width: 2,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+
+                    // 6. Top bar inside SafeArea overlaid on preview
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: SafeArea(
+                        bottom: false,
+                        child: SizedBox(
+                          height: _topBarContentHeight,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: Row(
+                              children: [
+                                IconButton(
+                                  key: const Key('lesion_camera_close_btn'),
+                                  tooltip: 'Đóng',
+                                  constraints: const BoxConstraints(
+                                    minWidth: 48,
+                                    minHeight: 48,
+                                  ),
+                                  onPressed: () => Navigator.pop(context),
+                                  icon: const Icon(
+                                    Icons.close,
+                                    color: Colors.white,
+                                    size: 26,
+                                  ),
+                                ),
+                                const Expanded(
+                                  child: Text(
+                                    'Chụp vùng da',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 17.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                _buildFlashButton(cameraReady: cameraReady),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // 7. Curved cap matching bottom panel (1px overlap prevents seam)
+                    const Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: -1,
+                      height: _bottomCapHeight + 1,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: LesionCameraPalette.panelBackground,
+                            borderRadius: BorderRadius.vertical(
+                              top: Radius.circular(28),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ],
+                );
+              },
+            ),
+          ),
+
+          // Fixed-slot bottom dark-teal control panel
+          LesionCameraBottomPanel(
+            guidance: activeGuidance,
+            capturing: _capturing,
+            captureEnabled: previewReady,
+            onCapture: _capture,
+            onOpenGallery: _openGallery,
+            onOpenHelp: _openHelp,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFlashButton({required bool cameraReady}) {
+    final isSimulated = widget.previewOverride != null && !cameraReady;
+    return IconButton(
+      key: const Key('lesion_camera_flash_btn'),
+      tooltip: _flashOn ? 'Tắt đèn flash' : 'Bật đèn flash',
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      onPressed: cameraReady ? _toggleFlash : null,
+      icon: Icon(
+        _flashOn ? Icons.flash_on : Icons.flash_off,
+        color: _flashOn
+            ? LesionCameraPalette.warningRing
+            : (cameraReady || isSimulated
+                  ? Colors.white
+                  : Colors.white.withValues(alpha: 0.45)),
+        size: 24,
+      ),
+    );
+  }
+
+  Widget _buildFallbackHeader(BuildContext context) {
+    return SizedBox(
+      height: _topBarContentHeight,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Row(
+          children: [
+            IconButton(
+              key: const Key('lesion_camera_close_btn'),
+              tooltip: 'Đóng',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.close, color: Colors.white, size: 26),
+            ),
+            const Expanded(
+              child: Text(
+                'Chụp vùng da',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 17.5,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
+            ),
+            const SizedBox(width: 48),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildCameraViewport(Color frameColor) {
-    final controller = _controller!;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        _previewViewportSize = constraints.biggest;
-        return GestureDetector(
-          onTapDown: _onTapToFocus,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              ClipRect(
-                child: FittedBox(
-                  fit: BoxFit.cover,
-                  child: SizedBox(
-                    width: controller.value.previewSize?.height ?? 720,
-                    height: controller.value.previewSize?.width ?? 1280,
-                    child: CameraPreview(controller),
-                  ),
-                ),
-              ),
-              IgnorePointer(
-                child: CustomPaint(
-                  painter: SquareFrameOverlayPainter(
-                    frameColor: frameColor,
-                    fraction: _guideFraction,
-                  ),
-                ),
-              ),
-              // Always-visible compact guide strip or expanded 4-step card
-              Positioned(
-                top: 10,
-                left: 12,
-                right: 12,
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  child: _showFullGuide
-                      ? const LesionGuideTipsCard(
-                          key: ValueKey('full'),
-                          darkOverlay: true,
-                          compact: true,
-                        )
-                      : Container(
-                          key: const ValueKey('strip'),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.62),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.2),
-                            ),
-                          ),
-                          child: const Row(
-                            children: [
-                              Icon(
-                                Icons.center_focus_strong,
-                                size: 16,
-                                color: AppColors.primaryLight,
-                              ),
-                              SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Đưa vùng da vào giữa ô vuông · Cách 10–20 cm · Đủ sáng & giữ yên',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                ),
-              ),
-              if (_focusTapPosition != null)
-                Positioned(
-                  left: _focusTapPosition!.dx - 24,
-                  top: _focusTapPosition!.dy - 24,
-                  child: IgnorePointer(
-                    child: Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.amberAccent, width: 2),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
+  Widget _buildCameraViewport(Size viewportSize) {
+    if (widget.previewOverride != null) {
+      return widget.previewOverride!;
+    }
+    final controller = _controller;
+    if (_initializing || controller == null || !controller.value.isInitialized) {
+      return const ColoredBox(color: Colors.black);
+    }
+
+    final previewSize = controller.value.previewSize;
+    final portraitViewport = viewportSize.height >= viewportSize.width;
+    final orientedW = previewSize != null && !previewSize.isEmpty
+        ? (portraitViewport
+              ? math.min(previewSize.width, previewSize.height)
+              : math.max(previewSize.width, previewSize.height))
+        : 720.0;
+    final orientedH = previewSize != null && !previewSize.isEmpty
+        ? (portraitViewport
+              ? math.max(previewSize.width, previewSize.height)
+              : math.min(previewSize.width, previewSize.height))
+        : 1280.0;
+
+    return ClipRect(
+      child: FittedBox(
+        fit: BoxFit.cover,
+        child: SizedBox(
+          width: orientedW,
+          height: orientedH,
+          child: CameraPreview(controller),
+        ),
+      ),
     );
   }
 
@@ -662,6 +931,16 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
                 onPressed: _openFallbackSystemCamera,
                 icon: const Icon(Icons.camera_alt_outlined),
                 label: const Text('Mở camera hệ thống'),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Colors.white30),
+                ),
+                onPressed: _openGallery,
+                icon: const Icon(Icons.photo_library_outlined),
+                label: const Text('Chọn từ Thư viện'),
               ),
               const SizedBox(height: 10),
               OutlinedButton.icon(
@@ -780,63 +1059,6 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ShutterButton extends StatelessWidget {
-  const _ShutterButton({
-    required this.ready,
-    required this.busy,
-    required this.onPressed,
-  });
-
-  final bool ready;
-  final bool busy;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final ringColor = ready ? AppColors.successFg : Colors.white;
-    return GestureDetector(
-      onTap: onPressed,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        width: 72,
-        height: 72,
-        padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: ringColor, width: 4),
-          boxShadow: ready
-              ? [
-                  BoxShadow(
-                    color: AppColors.successFg.withValues(alpha: 0.45),
-                    blurRadius: 12,
-                  ),
-                ]
-              : null,
-        ),
-        child: Container(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: ready ? AppColors.successFg : Colors.white,
-          ),
-          child: busy
-              ? const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: Colors.black87,
-                  ),
-                )
-              : Icon(
-                  Icons.camera_alt,
-                  color: ready ? Colors.white : Colors.black87,
-                  size: 28,
-                ),
-        ),
       ),
     );
   }
