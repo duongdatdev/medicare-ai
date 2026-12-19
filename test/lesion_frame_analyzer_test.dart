@@ -1,0 +1,180 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:dacn_app/utils/lesion_frame_analyzer.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+
+Uint8List _makeGrid({
+  int size = LesionFrameAnalyzer.gridSize,
+  required int Function(int x, int y) pixelAt,
+}) {
+  final grid = Uint8List(size * size);
+  for (var y = 0; y < size; y++) {
+    for (var x = 0; x < size; x++) {
+      grid[y * size + x] = pixelAt(x, y).clamp(0, 255);
+    }
+  }
+  return grid;
+}
+
+void main() {
+  test('detects underexposed frames as tooDark', () {
+    final grid = _makeGrid(pixelAt: (x, y) => 25 + ((x + y) % 5));
+    final result = LesionFrameAnalyzer.analyzeLumaGrid(grid);
+
+    expect(result.lighting, LightingState.tooDark);
+    expect(result.isReady, isFalse);
+    expect(result.warnings, contains('Thiếu sáng'));
+  });
+
+  test('detects overexposed frames as tooBright', () {
+    final grid = _makeGrid(pixelAt: (x, y) => 235 + ((x * y) % 4));
+    final result = LesionFrameAnalyzer.analyzeLumaGrid(grid);
+
+    expect(result.lighting, LightingState.tooBright);
+    expect(result.isReady, isFalse);
+    expect(result.warnings, contains('Quá chói'));
+  });
+
+  test('detects uniform blank frame as noSubject and blurry', () {
+    final grid = _makeGrid(pixelAt: (_, _) => 140);
+    final result = LesionFrameAnalyzer.analyzeLumaGrid(grid);
+
+    expect(result.lighting, LightingState.ok);
+    expect(result.framing, FramingState.noSubject);
+    expect(result.sharpness, SharpnessState.blurry);
+    expect(result.isReady, isFalse);
+  });
+
+  test('detects centered crisp lesion as ready', () {
+    final grid = _makeGrid(
+      pixelAt: (x, y) {
+        final dx = x - 48;
+        final dy = y - 48;
+        final dist2 = dx * dx + dy * dy;
+        final bg = 162 + (((x + y) % 2) * 2);
+        if (dist2 <= 16 * 16) {
+          // Sharp lesion with internal texture
+          return 88 + (((x * 3 + y * 5) % 5) * 3);
+        }
+        return bg;
+      },
+    );
+
+    final result = LesionFrameAnalyzer.analyzeLumaGrid(grid);
+
+    expect(result.lighting, LightingState.ok);
+    expect(result.sharpness, SharpnessState.ok);
+    expect(result.framing, FramingState.ok);
+    expect(result.isReady, isTrue);
+  });
+
+  test('detects heavily blurred centered lesion as blurry', () {
+    final grid = _makeGrid(
+      pixelAt: (x, y) {
+        final dx = x - 48;
+        final dy = y - 48;
+        final dist = math.sqrt(dx * dx + dy * dy);
+        // Smooth radial ramp without crisp edges
+        final t = (dist / 36.0).clamp(0.0, 1.0);
+        return (100 + 60 * t).round();
+      },
+    );
+
+    final result = LesionFrameAnalyzer.analyzeLumaGrid(grid);
+
+    expect(result.lighting, LightingState.ok);
+    expect(result.sharpness, SharpnessState.blurry);
+    expect(result.isReady, isFalse);
+  });
+
+  test('detects lesion pushed near corner as offCenter', () {
+    final grid = _makeGrid(
+      pixelAt: (x, y) {
+        final dx = x - 10;
+        final dy = y - 10;
+        if (dx * dx + dy * dy <= 9 * 9) {
+          return 70 + (((x + y) % 3) * 6);
+        }
+        return 165;
+      },
+    );
+
+    final result = LesionFrameAnalyzer.analyzeLumaGrid(grid);
+
+    expect(result.lighting, LightingState.ok);
+    expect(result.framing, FramingState.offCenter);
+    expect(result.isReady, isFalse);
+  });
+
+  test('cropSquareFrame outputs 1:1 square image and preserves ready analysis', () {
+    final source = img.Image(width: 320, height: 200);
+    for (var y = 0; y < source.height; y++) {
+      for (var x = 0; x < source.width; x++) {
+        final dx = x - 160;
+        final dy = y - 100;
+        final inside = dx * dx + dy * dy <= 28 * 28;
+        final val = inside ? 92 + ((x + y) % 4) * 5 : 168;
+        source.setPixelRgba(x, y, val, val - 10, val - 15, 255);
+      }
+    }
+    final rawJpg = Uint8List.fromList(img.encodeJpg(source, quality: 92));
+
+    final croppedJpg = LesionFrameAnalyzer.cropSquareFrame(
+      rawJpg,
+      guideFraction: 0.72,
+    );
+    final decoded = img.decodeImage(croppedJpg)!;
+
+    expect(decoded.width, decoded.height);
+    expect(decoded.width, greaterThanOrEqualTo(100));
+
+    final analysis = LesionFrameAnalyzer.analyzeCroppedBytes(croppedJpg);
+    expect(analysis.lighting, LightingState.ok);
+    expect(analysis.framing, FramingState.ok);
+  });
+
+  test('sampleLumaPlane and sampleBgraPlane extract centered ROI grid', () {
+    const w = 160;
+    const h = 120;
+    final yPlane = Uint8List(w * h)..fillRange(0, w * h, 170);
+    // Paint dark centered patch inside ROI
+    for (var y = 45; y < 75; y++) {
+      for (var x = 65; x < 95; x++) {
+        yPlane[y * w + x] = 80;
+      }
+    }
+    final yGrid = LesionFrameAnalyzer.sampleLumaPlane(
+      yPlane: yPlane,
+      width: w,
+      height: h,
+      bytesPerRow: w,
+    );
+    expect(yGrid.length, LesionFrameAnalyzer.gridSize * LesionFrameAnalyzer.gridSize);
+    expect(LesionFrameAnalyzer.analyzeLumaGrid(yGrid).framing, FramingState.ok);
+
+    final bgra = Uint8List(w * h * 4);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final inside = x >= 65 && x < 95 && y >= 45 && y < 75;
+        final v = inside ? 80 : 170;
+        final i = (y * w + x) * 4;
+        bgra[i] = v;
+        bgra[i + 1] = v;
+        bgra[i + 2] = v;
+        bgra[i + 3] = 255;
+      }
+    }
+    final bgraGrid = LesionFrameAnalyzer.sampleBgraPlane(
+      bgraBytes: bgra,
+      width: w,
+      height: h,
+      bytesPerRow: w * 4,
+    );
+    expect(
+      LesionFrameAnalyzer.analyzeLumaGrid(bgraGrid).framing,
+      FramingState.ok,
+    );
+  });
+}
