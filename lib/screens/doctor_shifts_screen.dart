@@ -27,12 +27,9 @@ class _DoctorShiftsScreenState extends State<DoctorShiftsScreen> {
 
   void _reload() {
     _shifts = Api.instance.list('/doctor/my-shifts');
-    Api.instance
-        .list('/doctor/shift-templates')
-        .then((value) {
-          if (mounted) setState(() => _templates = value);
-        })
-        .catchError((_) {});
+    Api.instance.list('/doctor/shift-templates').then((value) {
+      if (mounted) setState(() => _templates = value);
+    }).catchError((_) {});
   }
 
   Future<void> _refresh() async {
@@ -50,14 +47,16 @@ class _DoctorShiftsScreenState extends State<DoctorShiftsScreen> {
         data: {'shiftId': shiftId, 'date': formatDateApi(_date)},
       );
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Đã đăng ký ca trực')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Đã đăng ký ca trực')));
         setState(_reload);
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(formatApiError(error))));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(formatApiError(error))));
       }
     } finally {
       if (mounted) setState(() => _registering = false);
@@ -78,14 +77,16 @@ class _DoctorShiftsScreenState extends State<DoctorShiftsScreen> {
     try {
       await Api.instance.client.post('/doctor/cancel-assignment/$id');
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Đã hủy ca trực')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Đã hủy ca trực')));
         setState(_reload);
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(formatApiError(error))));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(formatApiError(error))));
       }
     }
   }

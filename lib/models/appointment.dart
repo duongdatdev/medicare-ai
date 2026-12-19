@@ -33,8 +33,7 @@ class Appointment {
   final int? payable;
   final String? avatar;
 
-  bool get isCanceled =>
-      cancelReason != null && cancelReason!.trim().isNotEmpty;
+  bool get isCanceled => cancelReason != null && cancelReason!.trim().isNotEmpty;
 
   factory Appointment.fromJson(
     Map<String, dynamic> json, {
@@ -56,14 +55,12 @@ class Appointment {
       doctorId:
           (json['doctorId'] as num?)?.toInt() ??
           (json['doctor'] is Map<String, dynamic>
-              ? ((json['doctor'] as Map<String, dynamic>)['id'] as num?)
-                    ?.toInt()
+              ? ((json['doctor'] as Map<String, dynamic>)['id'] as num?)?.toInt()
               : null),
       patientId:
           (json['patientId'] as num?)?.toInt() ??
           (json['patient'] is Map<String, dynamic>
-              ? ((json['patient'] as Map<String, dynamic>)['id'] as num?)
-                    ?.toInt()
+              ? ((json['patient'] as Map<String, dynamic>)['id'] as num?)?.toInt()
               : null),
       rescheduled: json['rescheduled'] as bool? ?? false,
       cancelReason: _nonEmpty(json['cancelReason']),

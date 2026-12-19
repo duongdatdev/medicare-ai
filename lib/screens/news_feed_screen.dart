@@ -90,7 +90,8 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
                         child: EmptyStateView(
                           icon: Icons.newspaper_outlined,
                           title: 'Chưa có tin tức mới',
-                          subtitle: 'Các thông báo và bài viết y khoa từ phòng khám sẽ hiển thị tại đây.',
+                          subtitle:
+                              'Các thông báo và bài viết y khoa từ phòng khám sẽ hiển thị tại đây.',
                         ),
                       ),
                     )
@@ -282,8 +283,10 @@ class _NewsCard extends StatelessWidget {
                     '${item['title'] ?? 'Tin tức'}',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700, height: 1.3),
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      height: 1.3,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Row(

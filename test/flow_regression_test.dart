@@ -707,9 +707,7 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
-      await tester.pumpWidget(
-        const MaterialApp(home: RoleHome(role: 'doctor')),
-      );
+      await tester.pumpWidget(const MaterialApp(home: RoleHome(role: 'doctor')));
       await tester.pumpAndSettle();
 
       expect(find.byType(NavigationRail), findsOneWidget);

@@ -37,7 +37,10 @@ abstract final class LesionCameraPalette {
 /// Renders the circular framing overlay: solid outer circle, concentric dashed
 /// white center marker, empty interior, and state-specific arrows or badge.
 class CircularGuidePainter extends CustomPainter {
-  const CircularGuidePainter({required this.guidance, required this.geometry});
+  const CircularGuidePainter({
+    required this.guidance,
+    required this.geometry,
+  });
 
   final LesionCaptureGuidance guidance;
   final LesionGuideGeometry geometry;
@@ -184,14 +187,12 @@ class CircularGuidePainter extends CustomPainter {
       final dir = Offset(math.cos(angle), math.sin(angle));
       final start = center + dir * startDist;
       final tip = center + dir * endDist;
-      final wing1 =
-          tip -
+      final wing1 = tip -
           Offset(
             math.cos(angle - headSpread) * headLen,
             math.sin(angle - headSpread) * headLen,
           );
-      final wing2 =
-          tip -
+      final wing2 = tip -
           Offset(
             math.cos(angle + headSpread) * headLen,
             math.sin(angle + headSpread) * headLen,
@@ -605,7 +606,12 @@ class LesionCameraBottomPanel extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(20, includeTopCorners ? 26 : 14, 20, 24),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            includeTopCorners ? 26 : 14,
+            20,
+            24,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -676,9 +682,8 @@ class LesionCameraBottomPanel extends StatelessWidget {
                         key: const Key('lesion_camera_shutter_btn'),
                         busy: capturing,
                         enabled: captureEnabled && !capturing,
-                        onPressed: (captureEnabled && !capturing)
-                            ? onCapture
-                            : null,
+                        onPressed:
+                            (captureEnabled && !capturing) ? onCapture : null,
                       ),
                     ),
                   ),
@@ -717,9 +722,8 @@ class _PanelActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
-    final fgColor = enabled
-        ? Colors.white
-        : Colors.white.withValues(alpha: 0.45);
+    final fgColor =
+        enabled ? Colors.white : Colors.white.withValues(alpha: 0.45);
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -935,7 +939,11 @@ class _HelpExampleCard extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          LesionGuidanceIllustration(guidance: guidance, width: 68, height: 48),
+          LesionGuidanceIllustration(
+            guidance: guidance,
+            width: 68,
+            height: 48,
+          ),
           const SizedBox(height: 8),
           Text(
             descriptor.title,

@@ -98,19 +98,16 @@ void main() {
       );
     });
 
-    test(
-      'moveCloser only triggers when subjectTooSmall is explicitly true',
-      () {
-        expect(
-          mapAnalysisToRawGuidance(_makeAnalysis(), subjectTooSmall: false),
-          LesionCaptureGuidance.ready,
-        );
-        expect(
-          mapAnalysisToRawGuidance(_makeAnalysis(), subjectTooSmall: true),
-          LesionCaptureGuidance.moveCloser,
-        );
-      },
-    );
+    test('moveCloser only triggers when subjectTooSmall is explicitly true', () {
+      expect(
+        mapAnalysisToRawGuidance(_makeAnalysis(), subjectTooSmall: false),
+        LesionCaptureGuidance.ready,
+      );
+      expect(
+        mapAnalysisToRawGuidance(_makeAnalysis(), subjectTooSmall: true),
+        LesionCaptureGuidance.moveCloser,
+      );
+    });
   });
 
   group('LesionGuidanceTracker stabilization and lifecycle', () {
@@ -132,7 +129,10 @@ void main() {
       expect(tracker.consecutiveReady, 2);
       expect(tracker.isReady, isFalse);
 
-      expect(tracker.addAnalysis(_makeAnalysis()), LesionCaptureGuidance.ready);
+      expect(
+        tracker.addAnalysis(_makeAnalysis()),
+        LesionCaptureGuidance.ready,
+      );
       expect(tracker.consecutiveReady, 3);
       expect(tracker.isReady, isTrue);
     });
@@ -161,84 +161,82 @@ void main() {
       expect(tracker.addAnalysis(_makeAnalysis()), LesionCaptureGuidance.ready);
     });
 
-    test(
-      'reset and streamUnavailable clear stale state and recover cleanly',
-      () {
+    test('reset and streamUnavailable clear stale state and recover cleanly', () {
+      final tracker = LesionGuidanceTracker();
+      tracker.addAnalysis(_makeAnalysis());
+      tracker.addAnalysis(_makeAnalysis());
+      tracker.addAnalysis(_makeAnalysis());
+      expect(tracker.isReady, isTrue);
+
+      tracker.markStreamUnavailable();
+      expect(tracker.state, LesionCaptureGuidance.streamUnavailable);
+      expect(tracker.consecutiveReady, 0);
+
+      // Recovery starts counting fresh frames from zero.
+      expect(
+        tracker.addAnalysis(_makeAnalysis()),
+        LesionCaptureGuidance.holdSteady,
+      );
+      expect(tracker.reset(), LesionCaptureGuidance.initializing);
+      expect(tracker.consecutiveReady, 0);
+      expect(
+        tracker.reset(streamAvailable: false),
+        LesionCaptureGuidance.streamUnavailable,
+      );
+    });
+
+    test('never emits moveCloser on real-like synthetic skin scenarios by default', () {
+      final scenarios = <String, Uint8List>{
+        'small_spot': _makeSyntheticGrid((x, y) {
+          final dx = x - 48;
+          final dy = y - 48;
+          return (dx * dx + dy * dy <= 4 * 4) ? 75 : 165;
+        }),
+        'wide_diffuse': _makeSyntheticGrid((x, y) {
+          final dx = x - 48;
+          final dy = y - 48;
+          final d = math.sqrt(dx * dx + dy * dy);
+          return (110 + (d * 1.4)).round();
+        }),
+        'hair_in_corner': _makeSyntheticGrid((x, y) {
+          if (x < 18 && y < 18 && (x + y) % 3 == 0) return 25;
+          final dx = x - 48;
+          final dy = y - 48;
+          return (dx * dx + dy * dy <= 14 * 14) ? 90 : 168;
+        }),
+        'shadow_half': _makeSyntheticGrid((x, y) {
+          return x < 48 ? 165 : 110;
+        }),
+        'multiple_spots': _makeSyntheticGrid((x, y) {
+          final spots = [
+            (32, 32),
+            (64, 34),
+            (48, 62),
+          ];
+          for (final (sx, sy) in spots) {
+            final dx = x - sx;
+            final dy = y - sy;
+            if (dx * dx + dy * dy <= 5 * 5) return 80;
+          }
+          return 166;
+        }),
+        'featureless_skin': _makeSyntheticGrid((_, _) => 158),
+      };
+
+      for (final entry in scenarios.entries) {
         final tracker = LesionGuidanceTracker();
-        tracker.addAnalysis(_makeAnalysis());
-        tracker.addAnalysis(_makeAnalysis());
-        tracker.addAnalysis(_makeAnalysis());
-        expect(tracker.isReady, isTrue);
-
-        tracker.markStreamUnavailable();
-        expect(tracker.state, LesionCaptureGuidance.streamUnavailable);
-        expect(tracker.consecutiveReady, 0);
-
-        // Recovery starts counting fresh frames from zero.
-        expect(
-          tracker.addAnalysis(_makeAnalysis()),
-          LesionCaptureGuidance.holdSteady,
+        final analysis = LesionFrameAnalyzer.analyzeLumaGrid(
+          entry.value,
+          circularMask: true,
         );
-        expect(tracker.reset(), LesionCaptureGuidance.initializing);
-        expect(tracker.consecutiveReady, 0);
+        final guidance = tracker.addAnalysis(analysis);
         expect(
-          tracker.reset(streamAvailable: false),
-          LesionCaptureGuidance.streamUnavailable,
+          guidance,
+          isNot(LesionCaptureGuidance.moveCloser),
+          reason: 'Scenario ${entry.key} must not guess distance',
         );
-      },
-    );
-
-    test(
-      'never emits moveCloser on real-like synthetic skin scenarios by default',
-      () {
-        final scenarios = <String, Uint8List>{
-          'small_spot': _makeSyntheticGrid((x, y) {
-            final dx = x - 48;
-            final dy = y - 48;
-            return (dx * dx + dy * dy <= 4 * 4) ? 75 : 165;
-          }),
-          'wide_diffuse': _makeSyntheticGrid((x, y) {
-            final dx = x - 48;
-            final dy = y - 48;
-            final d = math.sqrt(dx * dx + dy * dy);
-            return (110 + (d * 1.4)).round();
-          }),
-          'hair_in_corner': _makeSyntheticGrid((x, y) {
-            if (x < 18 && y < 18 && (x + y) % 3 == 0) return 25;
-            final dx = x - 48;
-            final dy = y - 48;
-            return (dx * dx + dy * dy <= 14 * 14) ? 90 : 168;
-          }),
-          'shadow_half': _makeSyntheticGrid((x, y) {
-            return x < 48 ? 165 : 110;
-          }),
-          'multiple_spots': _makeSyntheticGrid((x, y) {
-            final spots = [(32, 32), (64, 34), (48, 62)];
-            for (final (sx, sy) in spots) {
-              final dx = x - sx;
-              final dy = y - sy;
-              if (dx * dx + dy * dy <= 5 * 5) return 80;
-            }
-            return 166;
-          }),
-          'featureless_skin': _makeSyntheticGrid((_, _) => 158),
-        };
-
-        for (final entry in scenarios.entries) {
-          final tracker = LesionGuidanceTracker();
-          final analysis = LesionFrameAnalyzer.analyzeLumaGrid(
-            entry.value,
-            circularMask: true,
-          );
-          final guidance = tracker.addAnalysis(analysis);
-          expect(
-            guidance,
-            isNot(LesionCaptureGuidance.moveCloser),
-            reason: 'Scenario ${entry.key} must not guess distance',
-          );
-        }
-      },
-    );
+      }
+    });
   });
 
   group('LesionGuideGeometry', () {
@@ -265,80 +263,71 @@ void main() {
       expect(geo.outerRect.bottom, lessThanOrEqualTo(380 - 24));
     });
 
-    test(
-      'maps BoxFit.cover normalized crop rect accurately for 16:9 and 4:3',
-      () {
-        for (final rawPreview in [
-          const Size(1280, 720),
-          const Size(1280, 960),
-        ]) {
-          for (final viewport in [const Size(360, 420), const Size(390, 560)]) {
-            final geo = LesionGuideGeometry.compute(
-              viewportSize: viewport,
-              topReserved: 52,
-              bottomReserved: 24,
-            );
-            final rect = geo.normalizedOrientedCropRect(
-              rawPreviewSize: rawPreview,
-            );
-            expect(rect.left, inInclusiveRange(0.0, 1.0));
-            expect(rect.top, inInclusiveRange(0.0, 1.0));
-            expect(rect.right, inInclusiveRange(0.0, 1.0));
-            expect(rect.bottom, inInclusiveRange(0.0, 1.0));
-            expect(rect.width, greaterThan(0.1));
-            expect(rect.height, greaterThan(0.1));
-            // Physical crop region in oriented sensor pixels should be 1:1 square.
-            final orientedW = math.min(rawPreview.width, rawPreview.height);
-            final orientedH = math.max(rawPreview.width, rawPreview.height);
-            expect(
-              rect.width * orientedW,
-              closeTo(rect.height * orientedH, 1.0),
-            );
-          }
+    test('maps BoxFit.cover normalized crop rect accurately for 16:9 and 4:3', () {
+      for (final rawPreview in [const Size(1280, 720), const Size(1280, 960)]) {
+        for (final viewport in [const Size(360, 420), const Size(390, 560)]) {
+          final geo = LesionGuideGeometry.compute(
+            viewportSize: viewport,
+            topReserved: 52,
+            bottomReserved: 24,
+          );
+          final rect = geo.normalizedOrientedCropRect(
+            rawPreviewSize: rawPreview,
+          );
+          expect(rect.left, inInclusiveRange(0.0, 1.0));
+          expect(rect.top, inInclusiveRange(0.0, 1.0));
+          expect(rect.right, inInclusiveRange(0.0, 1.0));
+          expect(rect.bottom, inInclusiveRange(0.0, 1.0));
+          expect(rect.width, greaterThan(0.1));
+          expect(rect.height, greaterThan(0.1));
+          // Physical crop region in oriented sensor pixels should be 1:1 square.
+          final orientedW = math.min(rawPreview.width, rawPreview.height);
+          final orientedH = math.max(rawPreview.width, rawPreview.height);
+          expect(
+            rect.width * orientedW,
+            closeTo(rect.height * orientedH, 1.0),
+          );
         }
-      },
-    );
+      }
+    });
 
-    test(
-      'resolves buffer rotation degrees for portrait and landscape buffers',
-      () {
-        expect(
-          LesionGuideGeometry.resolveBufferRotationDegrees(
-            rawWidth: 1280,
-            rawHeight: 720,
-            viewportSize: const Size(390, 560),
-            sensorOrientation: 90,
-          ),
-          90,
-        );
-        expect(
-          LesionGuideGeometry.resolveBufferRotationDegrees(
-            rawWidth: 1280,
-            rawHeight: 720,
-            viewportSize: const Size(390, 560),
-            sensorOrientation: 270,
-          ),
-          270,
-        );
-        expect(
-          LesionGuideGeometry.resolveBufferRotationDegrees(
-            rawWidth: 720,
-            rawHeight: 1280,
-            viewportSize: const Size(390, 560),
-            sensorOrientation: 0,
-          ),
-          0,
-        );
-        expect(
-          LesionGuideGeometry.resolveBufferRotationDegrees(
-            rawWidth: 720,
-            rawHeight: 1280,
-            viewportSize: const Size(390, 560),
-            sensorOrientation: 180,
-          ),
-          180,
-        );
-      },
-    );
+    test('resolves buffer rotation degrees for portrait and landscape buffers', () {
+      expect(
+        LesionGuideGeometry.resolveBufferRotationDegrees(
+          rawWidth: 1280,
+          rawHeight: 720,
+          viewportSize: const Size(390, 560),
+          sensorOrientation: 90,
+        ),
+        90,
+      );
+      expect(
+        LesionGuideGeometry.resolveBufferRotationDegrees(
+          rawWidth: 1280,
+          rawHeight: 720,
+          viewportSize: const Size(390, 560),
+          sensorOrientation: 270,
+        ),
+        270,
+      );
+      expect(
+        LesionGuideGeometry.resolveBufferRotationDegrees(
+          rawWidth: 720,
+          rawHeight: 1280,
+          viewportSize: const Size(390, 560),
+          sensorOrientation: 0,
+        ),
+        0,
+      );
+      expect(
+        LesionGuideGeometry.resolveBufferRotationDegrees(
+          rawWidth: 720,
+          rawHeight: 1280,
+          viewportSize: const Size(390, 560),
+          sensorOrientation: 180,
+        ),
+        180,
+      );
+    });
   });
 }

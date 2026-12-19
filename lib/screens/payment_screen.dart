@@ -196,7 +196,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
                           children: [
                             const SectionHeader(
                               title: 'Quét mã VietQR để thanh toán',
-                              subtitle: 'Giữ nguyên nội dung chuyển khoản để đối soát tự động',
+                              subtitle:
+                                  'Giữ nguyên nội dung chuyển khoản để đối soát tự động',
                             ),
                             const SizedBox(height: 16),
                             Container(

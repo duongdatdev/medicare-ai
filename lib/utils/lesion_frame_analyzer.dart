@@ -188,9 +188,9 @@ abstract final class LesionFrameAnalyzer {
         final inOuter = circularMask
             ? r2 >= outerAnnulusMinR2
             : (x < margin ||
-                  x >= size - margin ||
-                  y < margin ||
-                  y >= size - margin);
+                x >= size - margin ||
+                y < margin ||
+                y >= size - margin);
         if (inOuter) {
           outerHist[iv]++;
           outerCount++;
@@ -267,9 +267,9 @@ abstract final class LesionFrameAnalyzer {
         final inOuter = circularMask
             ? r2 >= outerAnnulusMinR2
             : (x < margin ||
-                  x >= size - margin ||
-                  y < margin ||
-                  y >= size - margin);
+                x >= size - margin ||
+                y < margin ||
+                y >= size - margin);
         if (inInner) {
           centerEdgeSum += absLap;
           centerEdgeCount++;
@@ -305,12 +305,10 @@ abstract final class LesionFrameAnalyzer {
           )
         : 0.0;
 
-    final centerEdgeMean = centerEdgeCount > 0
-        ? centerEdgeSum / centerEdgeCount
-        : 0.0;
-    final outerEdgeMean = outerEdgeCount > 0
-        ? outerEdgeSum / outerEdgeCount
-        : 0.0;
+    final centerEdgeMean =
+        centerEdgeCount > 0 ? centerEdgeSum / centerEdgeCount : 0.0;
+    final outerEdgeMean =
+        outerEdgeCount > 0 ? outerEdgeSum / outerEdgeCount : 0.0;
 
     final LightingState lighting;
     if (mean < minMeanLuma) {

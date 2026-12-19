@@ -209,8 +209,9 @@ class _AppointmentCard extends StatelessWidget {
       refresh();
     } catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(formatApiError(error))));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(formatApiError(error))));
       }
     }
   }
@@ -357,8 +358,7 @@ class _AppointmentCard extends StatelessWidget {
                   ],
                 ),
               ),
-              if (appointment.isCanceled &&
-                  appointment.cancelReason != null) ...[
+              if (appointment.isCanceled && appointment.cancelReason != null) ...[
                 const SizedBox(height: 10),
                 ClinicBanner(
                   message: 'Lý do hủy: ${appointment.cancelReason!}',
@@ -376,9 +376,7 @@ class _AppointmentCard extends StatelessWidget {
                 ),
               ],
               if (canCancelOrConfirm ||
-                  (doctor &&
-                      appointment.status == 0 &&
-                      !appointment.isCanceled) ||
+                  (doctor && appointment.status == 0 && !appointment.isCanceled) ||
                   (!doctor &&
                       appointment.status == 2 &&
                       !appointment.isCanceled)) ...[
@@ -463,7 +461,9 @@ class _CancelReasonDialogState extends State<_CancelReasonDialog> {
       controller: _field,
       autofocus: true,
       maxLines: 3,
-      decoration: const InputDecoration(hintText: 'Nhập lý do hủy lịch hẹn...'),
+      decoration: const InputDecoration(
+        hintText: 'Nhập lý do hủy lịch hẹn...',
+      ),
     ),
     actions: [
       TextButton(

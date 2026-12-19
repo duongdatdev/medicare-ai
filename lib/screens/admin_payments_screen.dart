@@ -44,8 +44,9 @@ class _AdminPaymentsScreenState extends State<AdminPaymentsScreen> {
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(formatApiError(error))));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(formatApiError(error))));
       }
     }
   }

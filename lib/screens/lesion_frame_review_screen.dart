@@ -132,10 +132,7 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
       imageWidth: decoded.width.toDouble(),
       imageHeight: decoded.height.toDouble(),
     );
-    final minRenderedSide = math.min(
-      layout.renderedWidth,
-      layout.renderedHeight,
-    );
+    final minRenderedSide = math.min(layout.renderedWidth, layout.renderedHeight);
     final fillScale = minRenderedSide > 0
         ? math.max(1.0, frameRect.width / minRenderedSide)
         : 1.0;
@@ -306,7 +303,10 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
                         minHeight: 48,
                       ),
                       onPressed: _openHelp,
-                      icon: const Icon(Icons.help_outline, color: Colors.white),
+                      icon: const Icon(
+                        Icons.help_outline,
+                        color: Colors.white,
+                      ),
                     ),
                   ],
                 ),
