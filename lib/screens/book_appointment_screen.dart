@@ -125,175 +125,180 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SectionHeader(
-                            title: '1. Chọn bác sĩ',
-                            subtitle: 'Lựa chọn bác sĩ phụ trách buổi khám',
-                          ),
-                          const SizedBox(height: 12),
-                          DropdownButtonFormField<int>(
-                            initialValue: _doctorId,
-                            decoration: const InputDecoration(
-                              labelText: 'Bác sĩ',
-                              prefixIcon: Icon(Icons.medical_services_outlined),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SectionHeader(
+                              title: '1. Chọn bác sĩ',
+                              subtitle: 'Lựa chọn bác sĩ phụ trách buổi khám',
                             ),
-                            items: [
-                              for (final doc in _doctors)
-                                DropdownMenuItem(
-                                  value: (doc['id'] as num).toInt(),
-                                  child: Text(
-                                    '${doc['name'] ?? doc['doctorName'] ?? 'Bác sĩ'}',
-                                  ),
-                                ),
-                            ],
-                            onChanged: (value) {
-                              _doctorId = value;
-                              _loadSlots();
-                            },
-                          ),
-                          if (doctor != null) ...[
                             const SizedBox(height: 12),
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: AppColors.surfaceSubtle,
-                                borderRadius: BorderRadius.circular(12),
+                            DropdownButtonFormField<int>(
+                              initialValue: _doctorId,
+                              decoration: const InputDecoration(
+                                labelText: 'Bác sĩ',
+                                prefixIcon: Icon(
+                                  Icons.medical_services_outlined,
+                                ),
                               ),
-                              child: Row(
-                                children: [
-                                  AppAvatar(
-                                    imagePath: doctor['avatar'] as String?,
-                                    name:
-                                        '${doctor['name'] ?? doctor['doctorName'] ?? ''}',
-                                    radius: 20,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          '${doctor['name'] ?? doctor['doctorName'] ?? 'Bác sĩ'}',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                        if ((doctor['phone'] as String?)
-                                                ?.isNotEmpty ==
-                                            true)
-                                          Text(
-                                            'SĐT: ${doctor['phone']}',
-                                            style: const TextStyle(
-                                              fontSize: 12.5,
-                                              color: AppColors.textSecondary,
-                                            ),
-                                          ),
-                                      ],
+                              items: [
+                                for (final doc in _doctors)
+                                  DropdownMenuItem(
+                                    value: (doc['id'] as num).toInt(),
+                                    child: Text(
+                                      '${doc['name'] ?? doc['doctorName'] ?? 'Bác sĩ'}',
                                     ),
                                   ),
+                              ],
+                              onChanged: (value) {
+                                _doctorId = value;
+                                _loadSlots();
+                              },
+                            ),
+                            if (doctor != null) ...[
+                              const SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceSubtle,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  children: [
+                                    AppAvatar(
+                                      imagePath: doctor['avatar'] as String?,
+                                      name:
+                                          '${doctor['name'] ?? doctor['doctorName'] ?? ''}',
+                                      radius: 20,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            '${doctor['name'] ?? doctor['doctorName'] ?? 'Bác sĩ'}',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          if ((doctor['phone'] as String?)
+                                                  ?.isNotEmpty ==
+                                              true)
+                                            Text(
+                                              'SĐT: ${doctor['phone']}',
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                                color: AppColors.textSecondary,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SectionHeader(
+                              title: '2. Ngày & khung giờ khám',
+                              subtitle:
+                                  'Các khung giờ trống theo ca trực bác sĩ',
+                            ),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: _chooseDate,
+                                icon: const Icon(Icons.calendar_today_outlined),
+                                label: Text('Ngày khám: ${formatDate(_date)}'),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            if (_loading)
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 16),
+                                child: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              )
+                            else if (_slots.isEmpty)
+                              const ClinicBanner(
+                                message: 'Ngày này chưa có khung giờ trống.',
+                                tone: BadgeTone.warning,
+                              )
+                            else
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  for (final slot in _slots)
+                                    ChoiceChip(
+                                      label: Text(
+                                        formatTimeOnly(DateTime.parse(slot)),
+                                      ),
+                                      selected: _slot == slot,
+                                      onSelected: (_) =>
+                                          setState(() => _slot = slot),
+                                    ),
                                 ],
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SectionHeader(
+                              title: '3. Địa điểm & ghi chú',
+                              subtitle: 'Thông tin bổ sung cho buổi khám',
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _address,
+                              decoration: const InputDecoration(
+                                labelText: 'Địa chỉ khám',
+                                prefixIcon: Icon(Icons.location_on_outlined),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _note,
+                              maxLines: 3,
+                              decoration: const InputDecoration(
+                                labelText: 'Ghi chú (không bắt buộc)',
+                                prefixIcon: Icon(Icons.notes_outlined),
                               ),
                             ),
                           ],
-                        ],
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SectionHeader(
-                            title: '2. Ngày & khung giờ khám',
-                            subtitle: 'Các khung giờ trống theo ca trực bác sĩ',
-                          ),
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              onPressed: _chooseDate,
-                              icon: const Icon(Icons.calendar_today_outlined),
-                              label: Text('Ngày khám: ${formatDate(_date)}'),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          if (_loading)
-                            const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 16),
-                              child: Center(child: CircularProgressIndicator()),
-                            )
-                          else if (_slots.isEmpty)
-                            const ClinicBanner(
-                              message: 'Ngày này chưa có khung giờ trống.',
-                              tone: BadgeTone.warning,
-                            )
-                          else
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final slot in _slots)
-                                  ChoiceChip(
-                                    label: Text(
-                                      formatTimeOnly(DateTime.parse(slot)),
-                                    ),
-                                    selected: _slot == slot,
-                                    onSelected: (_) =>
-                                        setState(() => _slot = slot),
-                                  ),
-                              ],
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SectionHeader(
-                            title: '3. Địa điểm & ghi chú',
-                            subtitle: 'Thông tin bổ sung cho buổi khám',
-                          ),
-                          const SizedBox(height: 12),
-                          TextField(
-                            controller: _address,
-                            decoration: const InputDecoration(
-                              labelText: 'Địa chỉ khám',
-                              prefixIcon: Icon(Icons.location_on_outlined),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          TextField(
-                            controller: _note,
-                            maxLines: 3,
-                            decoration: const InputDecoration(
-                              labelText: 'Ghi chú (không bắt buộc)',
-                              prefixIcon: Icon(Icons.notes_outlined),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 14),
-                    ClinicBanner(message: _error!, tone: BadgeTone.danger),
+                    if (_error != null) ...[
+                      const SizedBox(height: 14),
+                      ClinicBanner(message: _error!, tone: BadgeTone.danger),
+                    ],
                   ],
-                ],
-              ),
+                ),
               ),
             ),
       bottomNavigationBar: _loading && _doctors.isEmpty

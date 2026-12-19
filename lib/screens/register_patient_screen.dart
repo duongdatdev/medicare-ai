@@ -100,9 +100,8 @@ class _RegisterPatientScreenState extends State<RegisterPatientScreen> {
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(formatApiError(error))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(formatApiError(error))));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -132,234 +131,238 @@ class _RegisterPatientScreenState extends State<RegisterPatientScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-            const ClinicBanner(
-              message:
-                  'Tạo hồ sơ bệnh nhân để đặt lịch khám, tra cứu thẻ BHYT tự động và nhận hỗ trợ AI trước buổi khám.',
-              tone: BadgeTone.primary,
-              icon: Icons.medical_services_outlined,
-            ),
-            const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SectionHeader(title: 'Thông tin cá nhân'),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      controller: _name,
-                      decoration: const InputDecoration(
-                        labelText: 'Họ tên',
-                        prefixIcon: Icon(Icons.person_outline),
+              const ClinicBanner(
+                message: 'Tạo hồ sơ bệnh nhân để đặt lịch khám, tra cứu thẻ BHYT tự động và nhận hỗ trợ AI trước buổi khám.',
+                tone: BadgeTone.primary,
+                icon: Icons.medical_services_outlined,
+              ),
+              const SizedBox(height: 16),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SectionHeader(title: 'Thông tin cá nhân'),
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        controller: _name,
+                        decoration: const InputDecoration(
+                          labelText: 'Họ tên',
+                          prefixIcon: Icon(Icons.person_outline),
+                        ),
+                        validator: (v) => _required(v, 'họ tên'),
                       ),
-                      validator: (v) => _required(v, 'họ tên'),
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _cccd,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'CCCD (12 số)',
-                        prefixIcon: Icon(Icons.badge_outlined),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _cccd,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'CCCD (12 số)',
+                          prefixIcon: Icon(Icons.badge_outlined),
+                        ),
+                        validator: (value) {
+                          final trimmed = value?.trim() ?? '';
+                          if (trimmed.isEmpty) return 'Vui lòng nhập CCCD';
+                          if (!RegExp(r'^\d{12}$').hasMatch(trimmed)) {
+                            return 'CCCD cần đúng 12 số';
+                          }
+                          return null;
+                        },
                       ),
-                      validator: (value) {
-                        final trimmed = value?.trim() ?? '';
-                        if (trimmed.isEmpty) return 'Vui lòng nhập CCCD';
-                        if (!RegExp(r'^\d{12}$').hasMatch(trimmed)) {
-                          return 'CCCD cần đúng 12 số';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: GenderDropdownField(
-                            value: _gender,
-                            onChanged: (value) =>
-                                setState(() => _gender = value),
-                            validator: (v) =>
-                                v == null || v.isEmpty ? 'Chọn giới tính' : null,
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: GenderDropdownField(
+                              value: _gender,
+                              onChanged: (value) =>
+                                  setState(() => _gender = value),
+                              validator: (v) => v == null || v.isEmpty
+                                  ? 'Chọn giới tính'
+                                  : null,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            flex: 2,
+                            child: TextFormField(
+                              controller: _age,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Tuổi',
+                                prefixIcon: Icon(Icons.numbers_outlined),
+                              ),
+                              validator: (value) {
+                                final parsed = int.tryParse(
+                                  value?.trim() ?? '',
+                                );
+                                if (parsed == null ||
+                                    parsed < 0 ||
+                                    parsed > 130) {
+                                  return 'Tuổi không hợp lệ';
+                                }
+                                return null;
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      DatePickerFormField(
+                        controller: _birthDate,
+                        labelText: 'Ngày sinh (YYYY-MM-DD)',
+                        onPicked: _syncAgeFromBirthDate,
+                        validator: (value) {
+                          final text = value?.trim() ?? '';
+                          if (text.isEmpty) return 'Vui lòng nhập ngày sinh';
+                          if (DateTime.tryParse(text) == null) {
+                            return 'Định dạng ngày YYYY-MM-DD';
+                          }
+                          return null;
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SectionHeader(title: 'Liên hệ & Tài khoản'),
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        controller: _phone,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          labelText: 'Số điện thoại',
+                          prefixIcon: Icon(Icons.phone_outlined),
+                        ),
+                        validator: (v) => _required(v, 'số điện thoại'),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _address,
+                        decoration: const InputDecoration(
+                          labelText: 'Địa chỉ',
+                          prefixIcon: Icon(Icons.home_outlined),
+                        ),
+                        validator: (v) => _required(v, 'địa chỉ'),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _email,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: const InputDecoration(
+                          labelText: 'Email',
+                          prefixIcon: Icon(Icons.email_outlined),
+                        ),
+                        validator: (value) {
+                          final text = value?.trim() ?? '';
+                          if (text.isEmpty || !text.contains('@')) {
+                            return 'Nhập email hợp lệ';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _password,
+                        obscureText: _obscurePassword,
+                        decoration: InputDecoration(
+                          labelText: 'Mật khẩu',
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          helperText: 'Tối thiểu 8 ký tự',
+                          suffixIcon: IconButton(
+                            tooltip: _obscurePassword
+                                ? 'Hiện mật khẩu'
+                                : 'Ẩn mật khẩu',
+                            onPressed: () => setState(
+                              () => _obscurePassword = !_obscurePassword,
+                            ),
+                            icon: Icon(
+                              _obscurePassword
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          flex: 2,
-                          child: TextFormField(
-                            controller: _age,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Tuổi',
-                              prefixIcon: Icon(Icons.numbers_outlined),
-                            ),
-                            validator: (value) {
-                              final parsed = int.tryParse(value?.trim() ?? '');
-                              if (parsed == null || parsed < 0 || parsed > 130) {
-                                return 'Tuổi không hợp lệ';
-                              }
-                              return null;
-                            },
-                          ),
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return 'Vui lòng nhập mật khẩu';
+                          }
+                          if (value.length < 8) {
+                            return 'Mật khẩu cần ít nhất 8 ký tự';
+                          }
+                          return null;
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SectionHeader(
+                        title: 'Kiểm tra quyền lợi BHYT',
+                        subtitle: 'Dựa trên CCCD và ngày sinh đã nhập',
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: _lookingUp ? null : _lookup,
+                          icon: _lookingUp
+                              ? const SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.health_and_safety_outlined),
+                          label: const Text('Tra cứu BHYT'),
+                        ),
+                      ),
+                      if (_bhytError != null) ...[
+                        const SizedBox(height: 12),
+                        ClinicBanner(
+                          message: _bhytError!,
+                          tone: BadgeTone.warning,
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 12),
-                    DatePickerFormField(
-                      controller: _birthDate,
-                      labelText: 'Ngày sinh (YYYY-MM-DD)',
-                      onPicked: _syncAgeFromBirthDate,
-                      validator: (value) {
-                        final text = value?.trim() ?? '';
-                        if (text.isEmpty) return 'Vui lòng nhập ngày sinh';
-                        if (DateTime.tryParse(text) == null) {
-                          return 'Định dạng ngày YYYY-MM-DD';
-                        }
-                        return null;
-                      },
-                    ),
-                  ],
+                      if (_bhytResult != null) ...[
+                        const SizedBox(height: 12),
+                        _buildBhytResult(_bhytResult!),
+                      ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 14),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SectionHeader(title: 'Liên hệ & Tài khoản'),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      controller: _phone,
-                      keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
-                        labelText: 'Số điện thoại',
-                        prefixIcon: Icon(Icons.phone_outlined),
-                      ),
-                      validator: (v) => _required(v, 'số điện thoại'),
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _address,
-                      decoration: const InputDecoration(
-                        labelText: 'Địa chỉ',
-                        prefixIcon: Icon(Icons.home_outlined),
-                      ),
-                      validator: (v) => _required(v, 'địa chỉ'),
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _email,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(
-                        labelText: 'Email',
-                        prefixIcon: Icon(Icons.email_outlined),
-                      ),
-                      validator: (value) {
-                        final text = value?.trim() ?? '';
-                        if (text.isEmpty || !text.contains('@')) {
-                          return 'Nhập email hợp lệ';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _password,
-                      obscureText: _obscurePassword,
-                      decoration: InputDecoration(
-                        labelText: 'Mật khẩu',
-                        prefixIcon: const Icon(Icons.lock_outline),
-                        helperText: 'Tối thiểu 8 ký tự',
-                        suffixIcon: IconButton(
-                          tooltip: _obscurePassword
-                              ? 'Hiện mật khẩu'
-                              : 'Ẩn mật khẩu',
-                          onPressed: () => setState(
-                            () => _obscurePassword = !_obscurePassword,
-                          ),
-                          icon: Icon(
-                            _obscurePassword
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                          ),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: _busy ? null : _submit,
+                icon: _busy
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
                         ),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Vui lòng nhập mật khẩu';
-                        }
-                        if (value.length < 8) {
-                          return 'Mật khẩu cần ít nhất 8 ký tự';
-                        }
-                        return null;
-                      },
-                    ),
-                  ],
-                ),
+                      )
+                    : const Icon(Icons.person_add_alt_1),
+                label: Text(_busy ? 'Đang đăng ký…' : 'Tạo tài khoản'),
               ),
-            ),
-            const SizedBox(height: 14),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SectionHeader(
-                      title: 'Kiểm tra quyền lợi BHYT',
-                      subtitle: 'Dựa trên CCCD và ngày sinh đã nhập',
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: _lookingUp ? null : _lookup,
-                        icon: _lookingUp
-                            ? const SizedBox.square(
-                                dimension: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.health_and_safety_outlined),
-                        label: const Text('Tra cứu BHYT'),
-                      ),
-                    ),
-                    if (_bhytError != null) ...[
-                      const SizedBox(height: 12),
-                      ClinicBanner(
-                        message: _bhytError!,
-                        tone: BadgeTone.warning,
-                      ),
-                    ],
-                    if (_bhytResult != null) ...[
-                      const SizedBox(height: 12),
-                      _buildBhytResult(_bhytResult!),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            FilledButton.icon(
-              onPressed: _busy ? null : _submit,
-              icon: _busy
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.person_add_alt_1),
-              label: Text(_busy ? 'Đang đăng ký…' : 'Tạo tài khoản'),
-            ),
-          ],
+            ],
           ),
         ),
       ),

@@ -247,16 +247,14 @@ class _SignInScreenState extends State<SignInScreen> {
           children: [
             Text(
               'Đặt lịch khám',
-              style: Theme.of(
-                context,
-              ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 4),
             Text(
               'Đăng nhập bằng tài khoản của bạn để tiếp tục',
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: AppColors.textSecondary),
             ),
             const SizedBox(height: 22),
             TextFormField(
@@ -554,10 +552,7 @@ class _RoleHomeState extends State<RoleHome> {
             const VerticalDivider(width: 1),
           ],
           Expanded(
-            child: ResponsiveCenter(
-              maxWidth: maxWidth,
-              child: _buildBody(),
-            ),
+            child: ResponsiveCenter(maxWidth: maxWidth, child: _buildBody()),
           ),
         ],
       ),

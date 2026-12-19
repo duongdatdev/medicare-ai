@@ -65,9 +65,8 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
       _insurance = data['insurance'] as Map<String, dynamic>?;
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(formatApiError(error))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(formatApiError(error))));
       }
     }
     if (mounted) setState(() => _loading = false);
@@ -88,15 +87,13 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
     try {
       await Api.instance.client.put('/patient/me', data: data);
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Đã lưu hồ sơ')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Đã lưu hồ sơ')));
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(formatApiError(error))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(formatApiError(error))));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -116,168 +113,170 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                  if (widget.embedded) ...[
-                    const SectionHeader(
-                      title: 'Hồ sơ bệnh nhân',
-                      subtitle: 'Quản lý thông tin cá nhân và thẻ BHYT',
+                    if (widget.embedded) ...[
+                      const SectionHeader(
+                        title: 'Hồ sơ bệnh nhân',
+                        subtitle: 'Quản lý thông tin cá nhân và thẻ BHYT',
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: Row(
+                          children: [
+                            AppAvatar(
+                              imagePath: _avatar,
+                              name: _name.text,
+                              radius: 30,
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _name.text.trim().isEmpty
+                                        ? 'Bệnh nhân'
+                                        : _name.text.trim(),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    _email ?? 'Chưa có email',
+                                    style: const TextStyle(
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 12),
-                  ],
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Row(
-                        children: [
-                          AppAvatar(
-                            imagePath: _avatar,
-                            name: _name.text,
-                            radius: 30,
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: 14),
+                    _buildInsuranceCard(),
+                    const SizedBox(height: 14),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SectionHeader(
+                              title: 'Thông tin cá nhân',
+                              subtitle: 'Cập nhật hồ sơ liên hệ của bạn',
+                            ),
+                            const SizedBox(height: 14),
+                            TextFormField(
+                              controller: _name,
+                              decoration: const InputDecoration(
+                                labelText: 'Họ và tên',
+                                prefixIcon: Icon(Icons.person_outline),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
                               children: [
-                                Text(
-                                  _name.text.trim().isEmpty
-                                      ? 'Bệnh nhân'
-                                      : _name.text.trim(),
-                                  style: Theme.of(context).textTheme.titleLarge
-                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                Expanded(
+                                  flex: 3,
+                                  child: GenderDropdownField(
+                                    value: _gender,
+                                    onChanged: (value) =>
+                                        setState(() => _gender = value),
+                                  ),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  _email ?? 'Chưa có email',
-                                  style: const TextStyle(
-                                    color: AppColors.textSecondary,
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  flex: 2,
+                                  child: TextFormField(
+                                    controller: _age,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Tuổi',
+                                      prefixIcon: Icon(Icons.numbers_outlined),
+                                    ),
+                                    validator: (value) =>
+                                        value != null &&
+                                            value.isNotEmpty &&
+                                            int.tryParse(value) == null
+                                        ? 'Nhập tuổi hợp lệ'
+                                        : null,
                                   ),
                                 ),
                               ],
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  _buildInsuranceCard(),
-                  const SizedBox(height: 14),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SectionHeader(
-                            title: 'Thông tin cá nhân',
-                            subtitle: 'Cập nhật hồ sơ liên hệ của bạn',
-                          ),
-                          const SizedBox(height: 14),
-                          TextFormField(
-                            controller: _name,
-                            decoration: const InputDecoration(
-                              labelText: 'Họ và tên',
-                              prefixIcon: Icon(Icons.person_outline),
+                            const SizedBox(height: 12),
+                            DatePickerFormField(
+                              controller: _birthDate,
+                              labelText: 'Ngày sinh (YYYY-MM-DD)',
                             ),
-                          ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Expanded(
-                                flex: 3,
-                                child: GenderDropdownField(
-                                  value: _gender,
-                                  onChanged: (value) =>
-                                      setState(() => _gender = value),
-                                ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: _phone,
+                              keyboardType: TextInputType.phone,
+                              decoration: const InputDecoration(
+                                labelText: 'Số điện thoại',
+                                prefixIcon: Icon(Icons.phone_outlined),
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                flex: 2,
-                                child: TextFormField(
-                                  controller: _age,
-                                  keyboardType: TextInputType.number,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Tuổi',
-                                    prefixIcon: Icon(Icons.numbers_outlined),
-                                  ),
-                                  validator: (value) =>
-                                      value != null &&
-                                          value.isNotEmpty &&
-                                          int.tryParse(value) == null
-                                      ? 'Nhập tuổi hợp lệ'
-                                      : null,
-                                ),
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: _address,
+                              decoration: const InputDecoration(
+                                labelText: 'Địa chỉ',
+                                prefixIcon: Icon(Icons.home_outlined),
                               ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          DatePickerFormField(
-                            controller: _birthDate,
-                            labelText: 'Ngày sinh (YYYY-MM-DD)',
-                          ),
-                          const SizedBox(height: 12),
-                          TextFormField(
-                            controller: _phone,
-                            keyboardType: TextInputType.phone,
-                            decoration: const InputDecoration(
-                              labelText: 'Số điện thoại',
-                              prefixIcon: Icon(Icons.phone_outlined),
                             ),
-                          ),
-                          const SizedBox(height: 12),
-                          TextFormField(
-                            controller: _address,
-                            decoration: const InputDecoration(
-                              labelText: 'Địa chỉ',
-                              prefixIcon: Icon(Icons.home_outlined),
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SectionHeader(
-                            title: 'Thông tin định danh',
-                            subtitle: 'Được đồng bộ cố định theo tài khoản',
-                          ),
-                          const SizedBox(height: 8),
-                          KeyValueRow(
-                            icon: Icons.badge_outlined,
-                            label: 'CCCD',
-                            value: _cccd ?? 'Chưa có',
-                          ),
-                          KeyValueRow(
-                            icon: Icons.email_outlined,
-                            label: 'Email',
-                            value: _email ?? 'Chưa có',
-                          ),
-                        ],
+                    const SizedBox(height: 14),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SectionHeader(
+                              title: 'Thông tin định danh',
+                              subtitle: 'Được đồng bộ cố định theo tài khoản',
+                            ),
+                            const SizedBox(height: 8),
+                            KeyValueRow(
+                              icon: Icons.badge_outlined,
+                              label: 'CCCD',
+                              value: _cccd ?? 'Chưa có',
+                            ),
+                            KeyValueRow(
+                              icon: Icons.email_outlined,
+                              label: 'Email',
+                              value: _email ?? 'Chưa có',
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 20),
-                  FilledButton.icon(
-                    onPressed: _saving ? null : _save,
-                    icon: _saving
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.save_outlined),
-                    label: Text(_saving ? 'Đang lưu…' : 'Lưu hồ sơ'),
-                  ),
-                ],
+                    const SizedBox(height: 20),
+                    FilledButton.icon(
+                      onPressed: _saving ? null : _save,
+                      icon: _saving
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.save_outlined),
+                      label: Text(_saving ? 'Đang lưu…' : 'Lưu hồ sơ'),
+                    ),
+                  ],
                 ),
               ),
             ),

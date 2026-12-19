@@ -188,9 +188,9 @@ abstract final class LesionFrameAnalyzer {
         final inOuter = circularMask
             ? r2 >= outerAnnulusMinR2
             : (x < margin ||
-                x >= size - margin ||
-                y < margin ||
-                y >= size - margin);
+                  x >= size - margin ||
+                  y < margin ||
+                  y >= size - margin);
         if (inOuter) {
           outerHist[iv]++;
           outerCount++;
@@ -267,9 +267,9 @@ abstract final class LesionFrameAnalyzer {
         final inOuter = circularMask
             ? r2 >= outerAnnulusMinR2
             : (x < margin ||
-                x >= size - margin ||
-                y < margin ||
-                y >= size - margin);
+                  x >= size - margin ||
+                  y < margin ||
+                  y >= size - margin);
         if (inInner) {
           centerEdgeSum += absLap;
           centerEdgeCount++;
@@ -305,10 +305,12 @@ abstract final class LesionFrameAnalyzer {
           )
         : 0.0;
 
-    final centerEdgeMean =
-        centerEdgeCount > 0 ? centerEdgeSum / centerEdgeCount : 0.0;
-    final outerEdgeMean =
-        outerEdgeCount > 0 ? outerEdgeSum / outerEdgeCount : 0.0;
+    final centerEdgeMean = centerEdgeCount > 0
+        ? centerEdgeSum / centerEdgeCount
+        : 0.0;
+    final outerEdgeMean = outerEdgeCount > 0
+        ? outerEdgeSum / outerEdgeCount
+        : 0.0;
 
     final LightingState lighting;
     if (mean < minMeanLuma) {
@@ -349,6 +351,75 @@ abstract final class LesionFrameAnalyzer {
     );
   }
 
+  /// Shared sampling loop for every raw-buffer sampler: visits a
+  /// [targetSize]x[targetSize] grid and calls [visit] with the grid index and
+  /// the raw buffer pixel `(sx, sy)` it maps to.
+  ///
+  /// With [normalizedRect] (upright display coordinates) each sample is mapped
+  /// back to sensor coordinates via [rotationDegrees]; otherwise a centered
+  /// square of `min(width, height) * guideFraction` pixels is used.
+  static void _forEachSample({
+    required int width,
+    required int height,
+    required int targetSize,
+    required double guideFraction,
+    required Rect? normalizedRect,
+    required int rotationDegrees,
+    required bool circularMask,
+    required void Function(int gridIndex, int sx, int sy) visit,
+  }) {
+    final half = (targetSize - 1) / 2.0;
+    final cropSide = (math.min(width, height) * guideFraction)
+        .round()
+        .clamp(1, math.min(width, height))
+        .toInt();
+    final startX = (width - cropSide) ~/ 2;
+    final startY = (height - cropSide) ~/ 2;
+
+    for (var gy = 0; gy < targetSize; gy++) {
+      final ny = (gy - half) / half;
+      for (var gx = 0; gx < targetSize; gx++) {
+        final nx = (gx - half) / half;
+        if (circularMask && nx * nx + ny * ny > 1.0) continue;
+
+        final int sx;
+        final int sy;
+        if (normalizedRect != null) {
+          final mapped = LesionGuideGeometry.mapDisplayToBufferNormalized(
+            Offset(
+              normalizedRect.left +
+                  ((gx + 0.5) / targetSize) * normalizedRect.width,
+              normalizedRect.top +
+                  ((gy + 0.5) / targetSize) * normalizedRect.height,
+            ),
+            rotationDegrees,
+          );
+          sx = (mapped.dx * width).floor().clamp(0, width - 1).toInt();
+          sy = (mapped.dy * height).floor().clamp(0, height - 1).toInt();
+        } else {
+          sx =
+              startX +
+              ((gx + 0.5) * cropSide / targetSize)
+                  .floor()
+                  .clamp(0, cropSide - 1)
+                  .toInt();
+          sy =
+              startY +
+              ((gy + 0.5) * cropSide / targetSize)
+                  .floor()
+                  .clamp(0, cropSide - 1)
+                  .toInt();
+        }
+        visit(gy * targetSize + gx, sx, sy);
+      }
+    }
+  }
+
+  static int _bgraLuma(Uint8List bgra, int idx) =>
+      ((299 * bgra[idx + 2] + 587 * bgra[idx + 1] + 114 * bgra[idx]) ~/ 1000)
+          .clamp(0, 255)
+          .toInt();
+
   /// Extracts a square [gridSize]x[gridSize] grid from raw YUV420/NV21
   /// Y-plane bytes without allocating an intermediate full-frame image.
   ///
@@ -368,55 +439,19 @@ abstract final class LesionFrameAnalyzer {
   }) {
     final out = Uint8List(targetSize * targetSize);
     if (width <= 0 || height <= 0 || yPlane.isEmpty) return out;
-
-    if (normalizedRect != null) {
-      for (var gy = 0; gy < targetSize; gy++) {
-        final v = normalizedRect.top +
-            ((gy + 0.5) / targetSize) * normalizedRect.height;
-        for (var gx = 0; gx < targetSize; gx++) {
-          final u = normalizedRect.left +
-              ((gx + 0.5) / targetSize) * normalizedRect.width;
-          final mapped = LesionGuideGeometry.mapDisplayToBufferNormalized(
-            Offset(u, v),
-            rotationDegrees,
-          );
-          final sx = (mapped.dx * width).floor().clamp(0, width - 1).toInt();
-          final sy = (mapped.dy * height).floor().clamp(0, height - 1).toInt();
-          final idx = sy * bytesPerRow + sx * bytesPerPixel;
-          if (idx >= 0 && idx < yPlane.length) {
-            out[gy * targetSize + gx] = yPlane[idx];
-          }
-        }
-      }
-      return out;
-    }
-
-    final cropSide = (math.min(width, height) * guideFraction)
-        .round()
-        .clamp(16, math.min(width, height))
-        .toInt();
-    final startX = (width - cropSide) ~/ 2;
-    final startY = (height - cropSide) ~/ 2;
-
-    for (var gy = 0; gy < targetSize; gy++) {
-      final sy = startY +
-          ((gy + 0.5) * cropSide / targetSize)
-              .floor()
-              .clamp(0, cropSide - 1)
-              .toInt();
-      final rowOffset = sy * bytesPerRow;
-      for (var gx = 0; gx < targetSize; gx++) {
-        final sx = startX +
-            ((gx + 0.5) * cropSide / targetSize)
-                .floor()
-                .clamp(0, cropSide - 1)
-                .toInt();
-        final idx = rowOffset + sx * bytesPerPixel;
-        if (idx >= 0 && idx < yPlane.length) {
-          out[gy * targetSize + gx] = yPlane[idx];
-        }
-      }
-    }
+    _forEachSample(
+      width: width,
+      height: height,
+      targetSize: targetSize,
+      guideFraction: guideFraction,
+      normalizedRect: normalizedRect,
+      rotationDegrees: rotationDegrees,
+      circularMask: false,
+      visit: (i, sx, sy) {
+        final idx = sy * bytesPerRow + sx * bytesPerPixel;
+        if (idx >= 0 && idx < yPlane.length) out[i] = yPlane[idx];
+      },
+    );
     return out;
   }
 
@@ -437,65 +472,21 @@ abstract final class LesionFrameAnalyzer {
   }) {
     final out = Uint8List(targetSize * targetSize);
     if (width <= 0 || height <= 0 || bgraBytes.isEmpty) return out;
-
-    if (normalizedRect != null) {
-      for (var gy = 0; gy < targetSize; gy++) {
-        final v = normalizedRect.top +
-            ((gy + 0.5) / targetSize) * normalizedRect.height;
-        for (var gx = 0; gx < targetSize; gx++) {
-          final u = normalizedRect.left +
-              ((gx + 0.5) / targetSize) * normalizedRect.width;
-          final mapped = LesionGuideGeometry.mapDisplayToBufferNormalized(
-            Offset(u, v),
-            rotationDegrees,
-          );
-          final sx = (mapped.dx * width).floor().clamp(0, width - 1).toInt();
-          final sy = (mapped.dy * height).floor().clamp(0, height - 1).toInt();
-          final idx = sy * bytesPerRow + sx * 4;
-          if (idx >= 0 && idx + 2 < bgraBytes.length) {
-            final b = bgraBytes[idx];
-            final g = bgraBytes[idx + 1];
-            final r = bgraBytes[idx + 2];
-            out[gy * targetSize + gx] = ((299 * r + 587 * g + 114 * b) ~/ 1000)
-                .clamp(0, 255)
-                .toInt();
-          }
-        }
-      }
-      return out;
-    }
-
-    final cropSide = (math.min(width, height) * guideFraction)
-        .round()
-        .clamp(16, math.min(width, height))
-        .toInt();
-    final startX = (width - cropSide) ~/ 2;
-    final startY = (height - cropSide) ~/ 2;
-
-    for (var gy = 0; gy < targetSize; gy++) {
-      final sy = startY +
-          ((gy + 0.5) * cropSide / targetSize)
-              .floor()
-              .clamp(0, cropSide - 1)
-              .toInt();
-      final rowOffset = sy * bytesPerRow;
-      for (var gx = 0; gx < targetSize; gx++) {
-        final sx = startX +
-            ((gx + 0.5) * cropSide / targetSize)
-                .floor()
-                .clamp(0, cropSide - 1)
-                .toInt();
-        final idx = rowOffset + sx * 4;
+    _forEachSample(
+      width: width,
+      height: height,
+      targetSize: targetSize,
+      guideFraction: guideFraction,
+      normalizedRect: normalizedRect,
+      rotationDegrees: rotationDegrees,
+      circularMask: false,
+      visit: (i, sx, sy) {
+        final idx = sy * bytesPerRow + sx * 4;
         if (idx >= 0 && idx + 2 < bgraBytes.length) {
-          final b = bgraBytes[idx];
-          final g = bgraBytes[idx + 1];
-          final r = bgraBytes[idx + 2];
-          out[gy * targetSize + gx] = ((299 * r + 587 * g + 114 * b) ~/ 1000)
-              .clamp(0, 255)
-              .toInt();
+          out[i] = _bgraLuma(bgraBytes, idx);
         }
-      }
-    }
+      },
+    );
     return out;
   }
 
@@ -526,51 +517,30 @@ abstract final class LesionFrameAnalyzer {
         vPlane.isEmpty) {
       return 0.0;
     }
-
-    final rect = normalizedRect ??
-        Rect.fromCenter(
-          center: const Offset(0.5, 0.5),
-          width: guideFraction,
-          height: guideFraction,
-        );
-    final half = (targetSize - 1) / 2.0;
     var skinCount = 0;
     var totalCount = 0;
-
-    for (var gy = 0; gy < targetSize; gy++) {
-      final ny = (gy - half) / half;
-      final ny2 = ny * ny;
-      final v = rect.top + ((gy + 0.5) / targetSize) * rect.height;
-      for (var gx = 0; gx < targetSize; gx++) {
-        final nx = (gx - half) / half;
-        if (circularMask && (nx * nx + ny2) > 1.0) continue;
-
-        final u = rect.left + ((gx + 0.5) / targetSize) * rect.width;
-        final mapped = LesionGuideGeometry.mapDisplayToBufferNormalized(
-          Offset(u, v),
-          rotationDegrees,
-        );
-        final sx = (mapped.dx * width).floor().clamp(0, width - 1).toInt();
-        final sy = (mapped.dy * height).floor().clamp(0, height - 1).toInt();
+    _forEachSample(
+      width: width,
+      height: height,
+      targetSize: targetSize,
+      guideFraction: guideFraction,
+      normalizedRect: normalizedRect,
+      rotationDegrees: rotationDegrees,
+      circularMask: circularMask,
+      visit: (_, sx, sy) {
         final yIdx = sy * yBytesPerRow + sx * yBytesPerPixel;
-        final uvX = sx >> 1;
-        final uvY = sy >> 1;
-        final uIdx = uvY * uBytesPerRow + uvX * uBytesPerPixel;
-        final vIdx = uvY * vBytesPerRow + uvX * vBytesPerPixel;
-        if (yIdx >= 0 &&
-            yIdx < yPlane.length &&
-            uIdx >= 0 &&
+        final uIdx = (sy >> 1) * uBytesPerRow + (sx >> 1) * uBytesPerPixel;
+        final vIdx = (sy >> 1) * vBytesPerRow + (sx >> 1) * vBytesPerPixel;
+        if (yIdx < yPlane.length &&
             uIdx < uPlane.length &&
-            vIdx >= 0 &&
             vIdx < vPlane.length) {
           totalCount++;
           if (isSkinLikeYuv(yPlane[yIdx], uPlane[uIdx], vPlane[vIdx])) {
             skinCount++;
           }
         }
-      }
-    }
-
+      },
+    );
     return totalCount > 0 ? skinCount / totalCount : 0.0;
   }
 
@@ -588,45 +558,30 @@ abstract final class LesionFrameAnalyzer {
     int targetSize = gridSize,
   }) {
     if (width <= 0 || height <= 0 || bgraBytes.isEmpty) return 0.0;
-
-    final rect = normalizedRect ??
-        Rect.fromCenter(
-          center: const Offset(0.5, 0.5),
-          width: guideFraction,
-          height: guideFraction,
-        );
-    final half = (targetSize - 1) / 2.0;
     var skinCount = 0;
     var totalCount = 0;
-
-    for (var gy = 0; gy < targetSize; gy++) {
-      final ny = (gy - half) / half;
-      final ny2 = ny * ny;
-      final v = rect.top + ((gy + 0.5) / targetSize) * rect.height;
-      for (var gx = 0; gx < targetSize; gx++) {
-        final nx = (gx - half) / half;
-        if (circularMask && (nx * nx + ny2) > 1.0) continue;
-
-        final u = rect.left + ((gx + 0.5) / targetSize) * rect.width;
-        final mapped = LesionGuideGeometry.mapDisplayToBufferNormalized(
-          Offset(u, v),
-          rotationDegrees,
-        );
-        final sx = (mapped.dx * width).floor().clamp(0, width - 1).toInt();
-        final sy = (mapped.dy * height).floor().clamp(0, height - 1).toInt();
+    _forEachSample(
+      width: width,
+      height: height,
+      targetSize: targetSize,
+      guideFraction: guideFraction,
+      normalizedRect: normalizedRect,
+      rotationDegrees: rotationDegrees,
+      circularMask: circularMask,
+      visit: (_, sx, sy) {
         final idx = sy * bytesPerRow + sx * 4;
-        if (idx >= 0 && idx + 2 < bgraBytes.length) {
+        if (idx + 2 < bgraBytes.length) {
           totalCount++;
-          final b = bgraBytes[idx];
-          final g = bgraBytes[idx + 1];
-          final r = bgraBytes[idx + 2];
-          if (isSkinLikeRgb(r, g, b)) {
+          if (isSkinLikeRgb(
+            bgraBytes[idx + 2],
+            bgraBytes[idx + 1],
+            bgraBytes[idx],
+          )) {
             skinCount++;
           }
         }
-      }
-    }
-
+      },
+    );
     return totalCount > 0 ? skinCount / totalCount : 0.0;
   }
 
@@ -648,30 +603,39 @@ abstract final class LesionFrameAnalyzer {
     return analyzeImage(oriented);
   }
 
-  /// Analyzes a decoded [img.Image] directly by sampling its centered square.
+  /// Analyzes a decoded [img.Image] by sampling the same square that
+  /// [cropImageSquare] would produce for [normalizedRect] / [guideFraction],
+  /// without allocating the crop.
+  ///
+  /// Use [circularMask] for captures framed by the circular live guide so the
+  /// verdict matches the live stream, which also ignores the 4 corners.
   static LesionFrameAnalysis analyzeImage(
     img.Image image, {
+    Rect? normalizedRect,
     double guideFraction = 1.0,
+    bool circularMask = false,
   }) {
-    final w = image.width;
-    final h = image.height;
-    final cropSide = (math.min(w, h) * guideFraction)
-        .round()
-        .clamp(16, math.min(w, h))
-        .toInt();
-    final startX = (w - cropSide) ~/ 2;
-    final startY = (h - cropSide) ~/ 2;
-
+    final (startX, startY, cropSide) = _squareBounds(
+      image.width,
+      image.height,
+      normalizedRect: normalizedRect,
+      guideFraction: guideFraction,
+    );
+    final half = (gridSize - 1) / 2.0;
     final grid = Uint8List(gridSize * gridSize);
     var skinCount = 0;
+    var totalCount = 0;
     for (var gy = 0; gy < gridSize; gy++) {
-      final sy = startY +
+      final sy =
+          startY +
           ((gy + 0.5) * cropSide / gridSize)
               .floor()
               .clamp(0, cropSide - 1)
               .toInt();
+      final ny = (gy - half) / half;
       for (var gx = 0; gx < gridSize; gx++) {
-        final sx = startX +
+        final sx =
+            startX +
             ((gx + 0.5) * cropSide / gridSize)
                 .floor()
                 .clamp(0, cropSide - 1)
@@ -680,20 +644,85 @@ abstract final class LesionFrameAnalyzer {
         final r = pixel.r.round().clamp(0, 255).toInt();
         final g = pixel.g.round().clamp(0, 255).toInt();
         final b = pixel.b.round().clamp(0, 255).toInt();
-        if (isSkinLikeRgb(r, g, b)) {
-          skinCount++;
+        final nx = (gx - half) / half;
+        if (!circularMask || nx * nx + ny * ny <= 1.0) {
+          totalCount++;
+          if (isSkinLikeRgb(r, g, b)) skinCount++;
         }
-        final luma = ((299 * r + 587 * g + 114 * b) / 1000)
+        grid[gy * gridSize + gx] = ((299 * r + 587 * g + 114 * b) / 1000)
             .round()
             .clamp(0, 255)
             .toInt();
-        grid[gy * gridSize + gx] = luma;
       }
     }
     return analyzeLumaGrid(
       grid,
       size: gridSize,
-      skinRatio: skinCount / (gridSize * gridSize),
+      circularMask: circularMask,
+      skinRatio: totalCount > 0 ? skinCount / totalCount : 0.0,
+    );
+  }
+
+  /// Square `(x, y, side)` in pixels of a [w]x[h] image for [normalizedRect]
+  /// (centered inside it), or a centered square of `min(w, h) * guideFraction`.
+  static (int, int, int) _squareBounds(
+    int w,
+    int h, {
+    Rect? normalizedRect,
+    double guideFraction = 0.72,
+  }) {
+    if (normalizedRect == null) {
+      final side = (math.min(w, h) * guideFraction)
+          .round()
+          .clamp(1, math.min(w, h))
+          .toInt();
+      return ((w - side) ~/ 2, (h - side) ~/ 2, side);
+    }
+    final left = (normalizedRect.left * w).round().clamp(0, w - 1).toInt();
+    final top = (normalizedRect.top * h).round().clamp(0, h - 1).toInt();
+    final right = (normalizedRect.right * w).round().clamp(left + 1, w).toInt();
+    final bottom = (normalizedRect.bottom * h)
+        .round()
+        .clamp(top + 1, h)
+        .toInt();
+    final rawW = right - left;
+    final rawH = bottom - top;
+    final side = math.min(rawW, rawH).clamp(1, math.min(w, h)).toInt();
+    return (
+      (left + (rawW - side) ~/ 2).clamp(0, w - side).toInt(),
+      (top + (rawH - side) ~/ 2).clamp(0, h - side).toInt(),
+      side,
+    );
+  }
+
+  /// Re-expresses [previewRect], normalized against an upright preview frame
+  /// with aspect ratio [previewAspect] (width / height), as a rect normalized
+  /// against a [stillWidth]x[stillHeight] still image.
+  ///
+  /// The preview is assumed to be the largest centered region of the still
+  /// with its own aspect ratio (e.g. a 16:9 preview cut from a 4:3 still).
+  // ponytail: assumes preview and still share the optical center and the
+  // narrower FOV is a center crop; per-device calibration if that breaks.
+  static Rect mapPreviewRectToStill(
+    Rect previewRect, {
+    required double previewAspect,
+    required int stillWidth,
+    required int stillHeight,
+  }) {
+    if (previewAspect <= 0 || stillWidth <= 0 || stillHeight <= 0) {
+      return previewRect;
+    }
+    final stillAspect = stillWidth / stillHeight;
+    // Fraction of the still covered by the preview on each axis.
+    final fx = previewAspect < stillAspect ? previewAspect / stillAspect : 1.0;
+    final fy = previewAspect > stillAspect ? stillAspect / previewAspect : 1.0;
+    final ox = (1 - fx) / 2;
+    final oy = (1 - fy) / 2;
+    return Rect.fromLTRB(
+      ox + previewRect.left * fx,
+      oy + previewRect.top * fy,
+      ox + previewRect.right * fx,
+      oy + previewRect.bottom * fy,
     );
   }
 
@@ -705,38 +734,12 @@ abstract final class LesionFrameAnalyzer {
     double guideFraction = 0.72,
     int maxDimension = 1280,
   }) {
-    final w = oriented.width;
-    final h = oriented.height;
-
-    late final int cropX;
-    late final int cropY;
-    late final int cropSize;
-
-    if (normalizedRect != null) {
-      final left = (normalizedRect.left * w).round().clamp(0, w - 1).toInt();
-      final top = (normalizedRect.top * h).round().clamp(0, h - 1).toInt();
-      final right = (normalizedRect.right * w)
-          .round()
-          .clamp(left + 1, w)
-          .toInt();
-      final bottom = (normalizedRect.bottom * h)
-          .round()
-          .clamp(top + 1, h)
-          .toInt();
-      final rawW = right - left;
-      final rawH = bottom - top;
-      cropSize = math.min(rawW, rawH).clamp(16, math.min(w, h)).toInt();
-      cropX = (left + (rawW - cropSize) ~/ 2).clamp(0, w - cropSize).toInt();
-      cropY = (top + (rawH - cropSize) ~/ 2).clamp(0, h - cropSize).toInt();
-    } else {
-      cropSize = (math.min(w, h) * guideFraction)
-          .round()
-          .clamp(16, math.min(w, h))
-          .toInt();
-      cropX = (w - cropSize) ~/ 2;
-      cropY = (h - cropSize) ~/ 2;
-    }
-
+    final (cropX, cropY, cropSize) = _squareBounds(
+      oriented.width,
+      oriented.height,
+      normalizedRect: normalizedRect,
+      guideFraction: guideFraction,
+    );
     var cropped = img.copyCrop(
       oriented,
       x: cropX,
@@ -744,7 +747,6 @@ abstract final class LesionFrameAnalyzer {
       width: cropSize,
       height: cropSize,
     );
-
     if (cropped.width > maxDimension) {
       cropped = img.copyResize(
         cropped,
@@ -753,8 +755,43 @@ abstract final class LesionFrameAnalyzer {
         interpolation: img.Interpolation.linear,
       );
     }
-
     return cropped;
+  }
+
+  /// Full capture pipeline in one decode: orient, map the preview guide rect
+  /// onto the still, crop to 1:1, encode JPEG and analyze the crop.
+  ///
+  /// Pure and isolate-safe; run it with `compute` to keep the UI responsive.
+  static (Uint8List, LesionFrameAnalysis) processCapture(
+    Uint8List imageBytes, {
+    Rect? previewRect,
+    double? previewAspect,
+    bool circularMask = true,
+    int maxDimension = 1280,
+    int jpegQuality = 90,
+  }) {
+    final decoded = img.decodeImage(imageBytes);
+    if (decoded == null) {
+      throw const FormatException('Không đọc được dữ liệu ảnh');
+    }
+    final oriented = img.bakeOrientation(decoded);
+    final rect = (previewRect != null && previewAspect != null)
+        ? mapPreviewRectToStill(
+            previewRect,
+            previewAspect: previewAspect,
+            stillWidth: oriented.width,
+            stillHeight: oriented.height,
+          )
+        : previewRect;
+    final cropped = cropImageSquare(
+      oriented,
+      normalizedRect: rect,
+      maxDimension: maxDimension,
+    );
+    return (
+      Uint8List.fromList(img.encodeJpg(cropped, quality: jpegQuality)),
+      analyzeImage(cropped, circularMask: circularMask),
+    );
   }
 
   /// Crops [imageBytes] to a 1:1 square using [normalizedRect] (values in `0..1`),

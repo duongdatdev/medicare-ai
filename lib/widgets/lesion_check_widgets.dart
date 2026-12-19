@@ -12,11 +12,16 @@ class LesionImageResult {
     required this.bytes,
     required this.filename,
     required this.analysis,
+    this.sourceBytes,
   });
 
   final Uint8List bytes;
   final String filename;
   final LesionFrameAnalysis analysis;
+
+  /// Original uncropped image when the result came from frame review, so the
+  /// caller can offer re-framing; `null` for live camera captures.
+  final Uint8List? sourceBytes;
 }
 
 /// Four concise dermatology-AI photo instructions shown in camera and report UIs.

@@ -107,9 +107,8 @@ class SectionHeader extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 subtitle!,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColors.textSecondary,
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: AppColors.textSecondary),
               ),
             ],
           ],
@@ -221,9 +220,8 @@ class EmptyStateView extends StatelessWidget {
               Text(
                 subtitle!,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppColors.textSecondary,
-                ),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: AppColors.textSecondary),
               ),
             ],
             if (action != null) ...[const SizedBox(height: 16), action!],
@@ -495,11 +493,7 @@ class MetricTile extends StatelessWidget {
 
 /// Constrains page content cleanly across mobile, tablet, and desktop widths.
 class ResponsiveCenter extends StatelessWidget {
-  const ResponsiveCenter({
-    required this.child,
-    this.maxWidth = 840,
-    super.key,
-  });
+  const ResponsiveCenter({required this.child, this.maxWidth = 840, super.key});
 
   final Widget child;
   final double maxWidth;

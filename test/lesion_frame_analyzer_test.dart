@@ -109,32 +109,35 @@ void main() {
     expect(result.isReady, isFalse);
   });
 
-  test('cropSquareFrame outputs 1:1 square image and preserves ready analysis', () {
-    final source = img.Image(width: 320, height: 200);
-    for (var y = 0; y < source.height; y++) {
-      for (var x = 0; x < source.width; x++) {
-        final dx = x - 160;
-        final dy = y - 100;
-        final inside = dx * dx + dy * dy <= 28 * 28;
-        final val = inside ? 92 + ((x + y) % 4) * 5 : 168;
-        source.setPixelRgba(x, y, val, val - 10, val - 15, 255);
+  test(
+    'cropSquareFrame outputs 1:1 square image and preserves ready analysis',
+    () {
+      final source = img.Image(width: 320, height: 200);
+      for (var y = 0; y < source.height; y++) {
+        for (var x = 0; x < source.width; x++) {
+          final dx = x - 160;
+          final dy = y - 100;
+          final inside = dx * dx + dy * dy <= 28 * 28;
+          final val = inside ? 92 + ((x + y) % 4) * 5 : 168;
+          source.setPixelRgba(x, y, val, val - 10, val - 15, 255);
+        }
       }
-    }
-    final rawJpg = Uint8List.fromList(img.encodeJpg(source, quality: 92));
+      final rawJpg = Uint8List.fromList(img.encodeJpg(source, quality: 92));
 
-    final croppedJpg = LesionFrameAnalyzer.cropSquareFrame(
-      rawJpg,
-      guideFraction: 0.72,
-    );
-    final decoded = img.decodeImage(croppedJpg)!;
+      final croppedJpg = LesionFrameAnalyzer.cropSquareFrame(
+        rawJpg,
+        guideFraction: 0.72,
+      );
+      final decoded = img.decodeImage(croppedJpg)!;
 
-    expect(decoded.width, decoded.height);
-    expect(decoded.width, greaterThanOrEqualTo(100));
+      expect(decoded.width, decoded.height);
+      expect(decoded.width, greaterThanOrEqualTo(100));
 
-    final analysis = LesionFrameAnalyzer.analyzeCroppedBytes(croppedJpg);
-    expect(analysis.lighting, LightingState.ok);
-    expect(analysis.framing, FramingState.ok);
-  });
+      final analysis = LesionFrameAnalyzer.analyzeCroppedBytes(croppedJpg);
+      expect(analysis.lighting, LightingState.ok);
+      expect(analysis.framing, FramingState.ok);
+    },
+  );
 
   test('sampleLumaPlane and sampleBgraPlane extract centered ROI grid', () {
     const w = 160;
@@ -152,7 +155,10 @@ void main() {
       height: h,
       bytesPerRow: w,
     );
-    expect(yGrid.length, LesionFrameAnalyzer.gridSize * LesionFrameAnalyzer.gridSize);
+    expect(
+      yGrid.length,
+      LesionFrameAnalyzer.gridSize * LesionFrameAnalyzer.gridSize,
+    );
     expect(LesionFrameAnalyzer.analyzeLumaGrid(yGrid).framing, FramingState.ok);
 
     final bgra = Uint8List(w * h * 4);
@@ -236,10 +242,7 @@ void main() {
       },
     );
     expect(
-      LesionFrameAnalyzer.analyzeLumaGrid(
-        blurry,
-        circularMask: true,
-      ).sharpness,
+      LesionFrameAnalyzer.analyzeLumaGrid(blurry, circularMask: true).sharpness,
       SharpnessState.blurry,
     );
 
@@ -267,70 +270,73 @@ void main() {
     );
   });
 
-  test('sampleLumaPlane and sampleBgraPlane honor normalizedRect and rotation', () {
-    const rawW = 100;
-    const rawH = 60;
-    // Place a single bright marker at display (u=0.25, v=0.25) for rotation 0, 90, 270.
-    for (final deg in [0, 90, 270]) {
-      final yPlane = Uint8List(rawW * rawH)..fillRange(0, rawW * rawH, 40);
-      final bgra = Uint8List(rawW * rawH * 4);
-      for (var i = 0; i < bgra.length; i += 4) {
-        bgra[i] = 40;
-        bgra[i + 1] = 40;
-        bgra[i + 2] = 40;
-        bgra[i + 3] = 255;
-      }
-
-      // Compute raw pixel corresponding to display (u=0.2, v=0.3)
-      final (double su, double sv) = switch (deg) {
-        90 => (0.3, 0.8),
-        270 => (0.7, 0.2),
-        _ => (0.2, 0.3),
-      };
-      final rx = (su * rawW).floor().clamp(0, rawW - 1);
-      final ry = (sv * rawH).floor().clamp(0, rawH - 1);
-      for (var dy = -2; dy <= 2; dy++) {
-        for (var dx = -2; dx <= 2; dx++) {
-          final px = (rx + dx).clamp(0, rawW - 1);
-          final py = (ry + dy).clamp(0, rawH - 1);
-          yPlane[py * rawW + px] = 220;
-          final bi = (py * rawW + px) * 4;
-          bgra[bi] = 220;
-          bgra[bi + 1] = 220;
-          bgra[bi + 2] = 220;
+  test(
+    'sampleLumaPlane and sampleBgraPlane honor normalizedRect and rotation',
+    () {
+      const rawW = 100;
+      const rawH = 60;
+      // Place a single bright marker at display (u=0.25, v=0.25) for rotation 0, 90, 270.
+      for (final deg in [0, 90, 270]) {
+        final yPlane = Uint8List(rawW * rawH)..fillRange(0, rawW * rawH, 40);
+        final bgra = Uint8List(rawW * rawH * 4);
+        for (var i = 0; i < bgra.length; i += 4) {
+          bgra[i] = 40;
+          bgra[i + 1] = 40;
+          bgra[i + 2] = 40;
+          bgra[i + 3] = 255;
         }
+
+        // Compute raw pixel corresponding to display (u=0.2, v=0.3)
+        final (double su, double sv) = switch (deg) {
+          90 => (0.3, 0.8),
+          270 => (0.7, 0.2),
+          _ => (0.2, 0.3),
+        };
+        final rx = (su * rawW).floor().clamp(0, rawW - 1);
+        final ry = (sv * rawH).floor().clamp(0, rawH - 1);
+        for (var dy = -2; dy <= 2; dy++) {
+          for (var dx = -2; dx <= 2; dx++) {
+            final px = (rx + dx).clamp(0, rawW - 1);
+            final py = (ry + dy).clamp(0, rawH - 1);
+            yPlane[py * rawW + px] = 220;
+            final bi = (py * rawW + px) * 4;
+            bgra[bi] = 220;
+            bgra[bi + 1] = 220;
+            bgra[bi + 2] = 220;
+          }
+        }
+
+        final roi = Rect.fromCenter(
+          center: const Offset(0.2, 0.3),
+          width: 0.2,
+          height: 0.2,
+        );
+        final yGrid = LesionFrameAnalyzer.sampleLumaPlane(
+          yPlane: yPlane,
+          width: rawW,
+          height: rawH,
+          bytesPerRow: rawW,
+          normalizedRect: roi,
+          rotationDegrees: deg,
+          targetSize: 16,
+        );
+        final bGrid = LesionFrameAnalyzer.sampleBgraPlane(
+          bgraBytes: bgra,
+          width: rawW,
+          height: rawH,
+          bytesPerRow: rawW * 4,
+          normalizedRect: roi,
+          rotationDegrees: deg,
+          targetSize: 16,
+        );
+
+        // Center of sampled ROI should hit the bright marker.
+        final centerIdx = 8 * 16 + 8;
+        expect(yGrid[centerIdx], 220, reason: 'yPlane rotation $deg');
+        expect(bGrid[centerIdx], 220, reason: 'bgra rotation $deg');
       }
-
-      final roi = Rect.fromCenter(
-        center: const Offset(0.2, 0.3),
-        width: 0.2,
-        height: 0.2,
-      );
-      final yGrid = LesionFrameAnalyzer.sampleLumaPlane(
-        yPlane: yPlane,
-        width: rawW,
-        height: rawH,
-        bytesPerRow: rawW,
-        normalizedRect: roi,
-        rotationDegrees: deg,
-        targetSize: 16,
-      );
-      final bGrid = LesionFrameAnalyzer.sampleBgraPlane(
-        bgraBytes: bgra,
-        width: rawW,
-        height: rawH,
-        bytesPerRow: rawW * 4,
-        normalizedRect: roi,
-        rotationDegrees: deg,
-        targetSize: 16,
-      );
-
-      // Center of sampled ROI should hit the bright marker.
-      final centerIdx = 8 * 16 + 8;
-      expect(yGrid[centerIdx], 220, reason: 'yPlane rotation $deg');
-      expect(bGrid[centerIdx], 220, reason: 'bgra rotation $deg');
-    }
-  });
+    },
+  );
 
   test('detects off-center lesion overlapping border as offCenter in both square and circular modes', () {
     final grid = _makeGrid(
@@ -359,47 +365,62 @@ void main() {
     expect(circularResult.isReady, isFalse);
   });
 
-  test('rejects non-skin scenes like green/purple blocks and B&W checkerboards', () {
-    final house = img.Image(width: 192, height: 192);
-    for (var y = 0; y < house.height; y++) {
-      for (var x = 0; x < house.width; x++) {
-        if (y < 64) {
-          house.setPixelRgba(x, y, 210, 235, 95, 255); // yellow-green
-        } else if (y < 110) {
-          house.setPixelRgba(x, y, 130, 92, 84, 255); // brown roof
-        } else if (x > 110 && x < 140) {
-          house.setPixelRgba(x, y, 128, 60, 168, 255); // purple door
-        } else {
-          house.setPixelRgba(x, y, 60, 190, 90, 255); // green wall
+  test(
+    'rejects non-skin scenes like green/purple blocks and B&W checkerboards',
+    () {
+      final house = img.Image(width: 192, height: 192);
+      for (var y = 0; y < house.height; y++) {
+        for (var x = 0; x < house.width; x++) {
+          if (y < 64) {
+            house.setPixelRgba(x, y, 210, 235, 95, 255); // yellow-green
+          } else if (y < 110) {
+            house.setPixelRgba(x, y, 130, 92, 84, 255); // brown roof
+          } else if (x > 110 && x < 140) {
+            house.setPixelRgba(x, y, 128, 60, 168, 255); // purple door
+          } else {
+            house.setPixelRgba(x, y, 60, 190, 90, 255); // green wall
+          }
         }
       }
-    }
-    final houseRes = LesionFrameAnalyzer.analyzeImage(house);
-    expect(houseRes.framing, FramingState.noSubject);
-    expect(houseRes.isReady, isFalse);
+      final houseRes = LesionFrameAnalyzer.analyzeImage(house);
+      expect(houseRes.framing, FramingState.noSubject);
+      expect(houseRes.isReady, isFalse);
 
-    final tv = img.Image(width: 192, height: 192);
-    for (var y = 0; y < tv.height; y++) {
-      for (var x = 0; x < tv.width; x++) {
-        final v = (((x ~/ 16) + (y ~/ 16)) % 2 == 0) ? 200 : 30;
-        tv.setPixelRgba(x, y, v, v, v, 255);
+      final tv = img.Image(width: 192, height: 192);
+      for (var y = 0; y < tv.height; y++) {
+        for (var x = 0; x < tv.width; x++) {
+          final v = (((x ~/ 16) + (y ~/ 16)) % 2 == 0) ? 200 : 30;
+          tv.setPixelRgba(x, y, v, v, v, 255);
+        }
       }
-    }
-    final tvRes = LesionFrameAnalyzer.analyzeImage(tv);
-    expect(tvRes.framing, FramingState.noSubject);
-    expect(tvRes.isReady, isFalse);
-  });
+      final tvRes = LesionFrameAnalyzer.analyzeImage(tv);
+      expect(tvRes.framing, FramingState.noSubject);
+      expect(tvRes.isReady, isFalse);
+    },
+  );
 
   test('accepts diverse skin tones and erythema while remaining ready on centered lesion', () {
     // Check raw RGB classifier across Fitzpatrick tones and dark mole
     expect(LesionFrameAnalyzer.isSkinLikeRgb(235, 200, 178), isTrue); // pale
     expect(LesionFrameAnalyzer.isSkinLikeRgb(190, 145, 118), isTrue); // medium
     expect(LesionFrameAnalyzer.isSkinLikeRgb(98, 68, 52), isTrue); // dark
-    expect(LesionFrameAnalyzer.isSkinLikeRgb(42, 30, 24), isTrue); // very dark mole
+    expect(
+      LesionFrameAnalyzer.isSkinLikeRgb(42, 30, 24),
+      isTrue,
+    ); // very dark mole
     expect(LesionFrameAnalyzer.isSkinLikeRgb(210, 95, 92), isTrue); // erythema
-    expect(LesionFrameAnalyzer.isSkinLikeRgb(60, 190, 90), isFalse); // green wall
-    expect(LesionFrameAnalyzer.isSkinLikeRgb(128, 60, 168), isFalse); // purple door
-    expect(LesionFrameAnalyzer.isSkinLikeRgb(180, 180, 180), isFalse); // neutral gray
+    expect(
+      LesionFrameAnalyzer.isSkinLikeRgb(60, 190, 90),
+      isFalse,
+    ); // green wall
+    expect(
+      LesionFrameAnalyzer.isSkinLikeRgb(128, 60, 168),
+      isFalse,
+    ); // purple door
+    expect(
+      LesionFrameAnalyzer.isSkinLikeRgb(180, 180, 180),
+      isFalse,
+    ); // neutral gray
 
     final cases = <(List<int> bg, List<int> lesion)>[
       ([222, 186, 162], [140, 88, 72]), // Fitzpatrick I/II

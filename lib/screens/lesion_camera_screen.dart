@@ -113,7 +113,9 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
 
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
-      if (!_openingExternalPicker && (_controller != null || _initInProgress)) {
+      // Release the camera even while a picker/review route is on top;
+      // _resumePreviewAfterPicker re-initializes it once that route returns.
+      if (_controller != null || _initInProgress) {
         _initGeneration++;
         _initInProgress = false;
         _disposedForLifecycle = true;
@@ -215,7 +217,8 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
         orElse: () => cameras.first,
       );
 
-      final formatGroup = (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
+      final formatGroup =
+          (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
           ? ImageFormatGroup.bgra8888
           : ImageFormatGroup.yuv420;
 
@@ -245,7 +248,8 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
         } on CameraException catch (e) {
           lastCameraError = e;
           await candidate.dispose();
-          final denied = e.code.toLowerCase().contains('access') ||
+          final denied =
+              e.code.toLowerCase().contains('access') ||
               e.code.toLowerCase().contains('permission');
           if (denied) rethrow;
           debugPrint(
@@ -268,9 +272,12 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       await _startStream();
     } on CameraException catch (e) {
       if (!mounted || generation != _initGeneration) return;
-      final denied = e.code.toLowerCase().contains('access') ||
+      final denied =
+          e.code.toLowerCase().contains('access') ||
           e.code.toLowerCase().contains('permission');
-      debugPrint('LesionCameraScreen CameraException: ${e.code} ${e.description}');
+      debugPrint(
+        'LesionCameraScreen CameraException: ${e.code} ${e.description}',
+      );
       setState(() {
         _initializing = false;
         _guidanceTracker.markStreamUnavailable();
@@ -284,8 +291,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       setState(() {
         _initializing = false;
         _guidanceTracker.markStreamUnavailable();
-        _errorMessage =
-            'Không thể khởi động camera trực tiếp trên thiết bị này. Bạn có thể dùng Camera hệ thống hoặc chọn ảnh từ Thư viện.';
+        _errorMessage = 'Không thể khởi động camera trực tiếp trên thiết bị này. Bạn có thể dùng Camera hệ thống hoặc chọn ảnh từ Thư viện.';
       });
     } finally {
       if (generation == _initGeneration) {
@@ -360,6 +366,19 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     return _currentGuideGeometry().normalizedOrientedCropRect(
       rawPreviewSize: previewSize,
     );
+  }
+
+  /// Width / height of the upright preview frame the guide rect is
+  /// normalized against, or `null` when unknown.
+  double? _orientedPreviewAspect() {
+    final previewSize = _controller?.value.previewSize;
+    if (previewSize == null || previewSize.isEmpty) return null;
+    final short = math.min(previewSize.width, previewSize.height);
+    final long = math.max(previewSize.width, previewSize.height);
+    final portrait =
+        _previewViewportSize.isEmpty ||
+        _previewViewportSize.height >= _previewViewportSize.width;
+    return portrait ? short / long : long / short;
   }
 
   void _onCameraImage(CameraImage image) {
@@ -517,9 +536,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
 
   Future<void> _capture() async {
     final controller = _controller;
-    if (controller == null ||
-        !controller.value.isInitialized ||
-        _capturing) {
+    if (controller == null || !controller.value.isInitialized || _capturing) {
       return;
     }
 
@@ -528,11 +545,11 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       await _stopStream();
       final xfile = await controller.takePicture();
       final rawBytes = await xfile.readAsBytes();
-      final cropped = LesionFrameAnalyzer.cropSquareFrame(
+      final (cropped, analysis) = await compute(_processCaptureJob, (
         rawBytes,
-        normalizedRect: _normalizedGuideCropRect(),
-      );
-      final analysis = LesionFrameAnalyzer.analyzeCroppedBytes(cropped);
+        _normalizedGuideCropRect(),
+        _orientedPreviewAspect(),
+      ));
       if (!mounted) return;
       setState(() {
         _capturedBytes = cropped;
@@ -540,9 +557,8 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       });
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Chụp ảnh thất bại: $error')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Chụp ảnh thất bại: $error')));
         _resetLiveGuidance();
         await _startStream();
       }
@@ -602,19 +618,9 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
         return;
       }
 
-      final bytes = await picked.readAsBytes();
-      if (!mounted) return;
-      final safeName = picked.name.trim().isEmpty
-          ? 'lesion_${DateTime.now().millisecondsSinceEpoch}.jpg'
-          : picked.name;
-      final reviewed = await Navigator.push<LesionImageResult>(
+      final reviewed = await LesionFrameReviewScreen.reviewPicked(
         context,
-        MaterialPageRoute(
-          builder: (_) => LesionFrameReviewScreen(
-            imageBytes: bytes,
-            filename: safeName,
-          ),
-        ),
+        picked,
       );
       if (reviewed != null && mounted) {
         Navigator.pop(context, reviewed);
@@ -663,18 +669,11 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       final picker = widget.imagePicker ?? _defaultPickImage;
       final picked = await picker(ImageSource.camera);
       if (picked == null || !mounted) return;
-      final bytes = await picked.readAsBytes();
-      if (!mounted) return;
-      final reviewed = await Navigator.push<LesionImageResult>(
+      final reviewed = await LesionFrameReviewScreen.reviewPicked(
         context,
-        MaterialPageRoute(
-          builder: (_) => LesionFrameReviewScreen(
-            imageBytes: bytes,
-            filename: picked.name,
-            title: 'Kiểm tra khung hình ảnh chụp',
-            retakeLabel: 'Chụp lại',
-          ),
-        ),
+        picked,
+        title: 'Kiểm tra khung hình ảnh chụp',
+        retakeLabel: 'Chụp lại',
       );
       if (reviewed != null && mounted) {
         Navigator.pop(context, reviewed);
@@ -711,7 +710,9 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     }
 
     final cameraReady =
-        _controller != null && _controller!.value.isInitialized && !_initializing;
+        _controller != null &&
+        _controller!.value.isInitialized &&
+        !_initializing;
     final previewReady = cameraReady || widget.previewOverride != null;
 
     return Scaffold(
@@ -931,7 +932,9 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       return widget.previewOverride!;
     }
     final controller = _controller;
-    if (_initializing || controller == null || !controller.value.isInitialized) {
+    if (_initializing ||
+        controller == null ||
+        !controller.value.isInitialized) {
       return const ColoredBox(color: Colors.black);
     }
 
@@ -1027,6 +1030,19 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
   Widget _buildCapturedReview(BuildContext context) {
     final bytes = _capturedBytes!;
     final analysis = _capturedAnalysis!;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _retake();
+      },
+      child: _buildCapturedReviewBody(bytes, analysis),
+    );
+  }
+
+  Widget _buildCapturedReviewBody(
+    Uint8List bytes,
+    LesionFrameAnalysis analysis,
+  ) {
     return Scaffold(
       backgroundColor: Colors.black,
       body: Column(
@@ -1102,3 +1118,11 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     );
   }
 }
+
+(Uint8List, LesionFrameAnalysis) _processCaptureJob(
+  (Uint8List, Rect, double?) job,
+) => LesionFrameAnalyzer.processCapture(
+  job.$1,
+  previewRect: job.$2,
+  previewAspect: job.$3,
+);

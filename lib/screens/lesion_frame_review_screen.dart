@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
 
 import '../theme/app_colors.dart';
 import '../utils/lesion_frame_analyzer.dart';
@@ -28,6 +29,46 @@ class LesionFrameReviewScreen extends StatefulWidget {
   final String title;
   final String retakeLabel;
   final Rect? initialNormalizedCrop;
+
+  /// Pushes the review screen for raw [imageBytes] and returns the reviewed
+  /// result (with [LesionImageResult.sourceBytes] set), or `null` if dismissed.
+  static Future<LesionImageResult?> open(
+    BuildContext context, {
+    required Uint8List imageBytes,
+    required String filename,
+    String? title,
+    String? retakeLabel,
+  }) {
+    return Navigator.push<LesionImageResult>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LesionFrameReviewScreen(
+          imageBytes: imageBytes,
+          filename: filename,
+          title: title ?? 'Căn khung & kiểm tra ảnh',
+          retakeLabel: retakeLabel ?? 'Chọn ảnh khác',
+        ),
+      ),
+    );
+  }
+
+  /// Reads a picked [file] and opens [open] for it.
+  static Future<LesionImageResult?> reviewPicked(
+    BuildContext context,
+    XFile file, {
+    String? title,
+    String? retakeLabel,
+  }) async {
+    final bytes = await file.readAsBytes();
+    if (!context.mounted) return null;
+    return open(
+      context,
+      imageBytes: bytes,
+      filename: file.name,
+      title: title,
+      retakeLabel: retakeLabel,
+    );
+  }
 
   @override
   State<LesionFrameReviewScreen> createState() =>
@@ -59,13 +100,15 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
     super.dispose();
   }
 
-  void _decodeSource() {
-    final decoded = img.decodeImage(widget.imageBytes);
+  Future<void> _decodeSource() async {
+    final decoded = await compute(_decodeOriented, widget.imageBytes);
+    if (!mounted) return;
     if (decoded == null) {
       setState(() => _decodeError = true);
       return;
     }
-    _decoded = img.bakeOrientation(decoded);
+    _decoded = decoded;
+    if (!_viewportSize.isEmpty) _ensureInitialTransform(_viewportSize);
     _evaluateNow();
   }
 
@@ -89,7 +132,10 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
       imageWidth: decoded.width.toDouble(),
       imageHeight: decoded.height.toDouble(),
     );
-    final minRenderedSide = math.min(layout.renderedWidth, layout.renderedHeight);
+    final minRenderedSide = math.min(
+      layout.renderedWidth,
+      layout.renderedHeight,
+    );
     final fillScale = minRenderedSide > 0
         ? math.max(1.0, frameRect.width / minRenderedSide)
         : 1.0;
@@ -151,48 +197,46 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
     return Rect.fromLTRB(u1, v1, u2, v2);
   }
 
-  img.Image? _cropFromDecoded(
-    Rect normalizedRect, {
-    int maxDimension = 1280,
-  }) {
-    final decoded = _decoded;
-    if (decoded == null) return null;
-    return LesionFrameAnalyzer.cropImageSquare(
-      decoded,
-      normalizedRect: normalizedRect,
-      maxDimension: maxDimension,
-    );
-  }
-
   void _scheduleEvaluate() {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 180), _evaluateNow);
   }
 
+  /// Samples the 96x96 analysis grid straight from the decoded source, so
+  /// pan/zoom never copies or resizes the full-size crop.
   void _evaluateNow() {
-    final crop = _cropFromDecoded(_currentNormalizedCrop());
-    if (crop == null || !mounted) return;
-    final result = LesionFrameAnalyzer.analyzeImage(crop);
+    final decoded = _decoded;
+    if (decoded == null || !mounted) return;
+    final result = LesionFrameAnalyzer.analyzeImage(
+      decoded,
+      normalizedRect: _currentNormalizedCrop(),
+    );
     setState(() => _analysis = result);
   }
 
   Future<void> _confirm() async {
-    if (_saving || _decoded == null) return;
+    final decoded = _decoded;
+    if (_saving || decoded == null) return;
     setState(() => _saving = true);
     try {
       final normRect = _currentNormalizedCrop();
-      final cropped = _cropFromDecoded(normRect)!;
+      final cropped = LesionFrameAnalyzer.cropImageSquare(
+        decoded,
+        normalizedRect: normRect,
+      );
       final encoded = Uint8List.fromList(img.encodeJpg(cropped, quality: 90));
-      final analysis = LesionFrameAnalyzer.analyzeImage(cropped);
+      final analysis = LesionFrameAnalyzer.analyzeImage(
+        decoded,
+        normalizedRect: normRect,
+      );
       if (!mounted) return;
       Navigator.pop(
         context,
         LesionImageResult(
           bytes: encoded,
-          filename: widget.filename.endsWith('.jpg')
-              ? widget.filename
-              : '${widget.filename.split('.').first}.jpg',
+          filename: lesionJpgFilename(widget.filename),
           analysis: analysis,
+          sourceBytes: widget.imageBytes,
         ),
       );
     } finally {
@@ -262,10 +306,7 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
                         minHeight: 48,
                       ),
                       onPressed: _openHelp,
-                      icon: const Icon(
-                        Icons.help_outline,
-                        color: Colors.white,
-                      ),
+                      icon: const Icon(Icons.help_outline, color: Colors.white),
                     ),
                   ],
                 ),
@@ -412,4 +453,20 @@ class _ImageBoxLayout {
       offsetY: (viewportSize.height - rh) / 2,
     );
   }
+}
+
+img.Image? _decodeOriented(Uint8List bytes) {
+  final decoded = img.decodeImage(bytes);
+  return decoded == null ? null : img.bakeOrientation(decoded);
+}
+
+/// `IMG.2024.01.05.png` -> `IMG.2024.01.05.jpg`; empty or extension-only names
+/// fall back to a generated `lesion_<ms>.jpg`.
+String lesionJpgFilename(String name) {
+  final base = name.trim().split(RegExp(r'[\\/]')).last;
+  final dot = base.lastIndexOf('.');
+  final stem = dot >= 0 ? base.substring(0, dot) : base;
+  return stem.isEmpty
+      ? 'lesion_${DateTime.now().millisecondsSinceEpoch}.jpg'
+      : '$stem.jpg';
 }

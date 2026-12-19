@@ -24,24 +24,25 @@ class _DoctorAccountScreenState extends State<DoctorAccountScreen> {
   }
 
   void _load() {
-    _summary = Future.wait([
-      Api.instance.list('/doctor/my-shifts'),
-      _appointments.doctorList(1),
-      _appointments.doctorList(0),
-      _appointments.doctorList(2),
-    ]).then((results) {
-      final shifts = results[0];
-      final activeShifts = shifts
-          .where((item) => item is Map && item['status'] == 'ACTIVE')
-          .length;
-      return _DoctorSummary(
-        activeShifts: activeShifts,
-        totalShifts: shifts.length,
-        pendingAppointments: results[1].length,
-        confirmedAppointments: results[2].length,
-        completedAppointments: results[3].length,
-      );
-    });
+    _summary =
+        Future.wait([
+          Api.instance.list('/doctor/my-shifts'),
+          _appointments.doctorList(1),
+          _appointments.doctorList(0),
+          _appointments.doctorList(2),
+        ]).then((results) {
+          final shifts = results[0];
+          final activeShifts = shifts
+              .where((item) => item is Map && item['status'] == 'ACTIVE')
+              .length;
+          return _DoctorSummary(
+            activeShifts: activeShifts,
+            totalShifts: shifts.length,
+            pendingAppointments: results[1].length,
+            confirmedAppointments: results[2].length,
+            completedAppointments: results[3].length,
+          );
+        });
   }
 
   Future<void> _confirmLogout() async {
@@ -223,10 +224,7 @@ class _DoctorAccountScreenState extends State<DoctorAccountScreen> {
                 ),
                 const Divider(),
                 ListTile(
-                  leading: const Icon(
-                    Icons.logout,
-                    color: AppColors.dangerFg,
-                  ),
+                  leading: const Icon(Icons.logout, color: AppColors.dangerFg),
                   title: const Text(
                     'Đăng xuất',
                     style: TextStyle(
@@ -262,4 +260,3 @@ class _DoctorSummary {
   final int confirmedAppointments;
   final int completedAppointments;
 }
-

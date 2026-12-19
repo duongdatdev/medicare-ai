@@ -38,9 +38,8 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
         })
         .catchError((Object error) {
           if (mounted) {
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(SnackBar(content: Text(formatApiError(error))));
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text(formatApiError(error))));
           }
         });
   }
@@ -56,9 +55,8 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
       if (mounted) setState(_load);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(formatApiError(error))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(formatApiError(error))));
       }
     }
   }
@@ -114,7 +112,8 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
               return const EmptyStateView(
                 icon: Icons.mark_email_read_outlined,
                 title: 'Hộp thư đang trống',
-                subtitle: 'Thông báo từ cổng thanh toán SePay sẽ xuất hiện tại đây.',
+                subtitle:
+                    'Thông báo từ cổng thanh toán SePay sẽ xuất hiện tại đây.',
               );
             }
             return RefreshIndicator(

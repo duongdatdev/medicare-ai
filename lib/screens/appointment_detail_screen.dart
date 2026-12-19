@@ -67,9 +67,8 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
       );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(formatApiError(error))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(formatApiError(error))));
       }
     }
     if (mounted) setState(() => _loadingSlots = false);
@@ -86,9 +85,8 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(formatApiError(error))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(formatApiError(error))));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -105,9 +103,8 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
       );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(formatApiError(error))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(formatApiError(error))));
       }
     } finally {
       if (mounted) setState(() => _loadingReport = false);
@@ -392,8 +389,7 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
                         if (widget.appointment.doctorId == null) ...[
                           const SizedBox(height: 10),
                           const ClinicBanner(
-                            message:
-                                'Lịch này chưa có mã bác sĩ để tra khung giờ trống.',
+                            message: 'Lịch này chưa có mã bác sĩ để tra khung giờ trống.',
                             tone: BadgeTone.warning,
                           ),
                         ],
@@ -413,8 +409,7 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
                       children: [
                         const SectionHeader(
                           title: 'Hỗ trợ AI & Tái khám',
-                          subtitle:
-                              'Phân tích hình ảnh, triệu chứng và tài liệu trước khám',
+                          subtitle: 'Phân tích hình ảnh, triệu chứng và tài liệu trước khám',
                         ),
                         const SizedBox(height: 12),
                         if (!widget.doctor &&

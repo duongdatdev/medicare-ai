@@ -40,4 +40,3 @@ abstract final class AppColors {
   static const neutralBg = Color(0xFFF1F5F9);
   static const neutralFg = Color(0xFF475569);
 }
-

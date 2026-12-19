@@ -109,14 +109,17 @@ void main() {
     expect(find.textContaining('Lịch #12'), findsOneWidget);
   });
 
-  test('formatters format VND currency, local timestamps, and gender labels', () {
-    expect(formatVnd(300000), '300.000 ₫');
-    expect(formatVnd(null), '—');
-    expect(genderLabel('male'), 'Nam');
-    expect(genderLabel('female'), 'Nữ');
-    expect(genderLabel('other'), 'Khác');
-    expect(paymentStatusLabel('paid'), 'Đã thanh toán');
-  });
+  test(
+    'formatters format VND currency, local timestamps, and gender labels',
+    () {
+      expect(formatVnd(300000), '300.000 ₫');
+      expect(formatVnd(null), '—');
+      expect(genderLabel('male'), 'Nam');
+      expect(genderLabel('female'), 'Nữ');
+      expect(genderLabel('other'), 'Khác');
+      expect(paymentStatusLabel('paid'), 'Đã thanh toán');
+    },
+  );
 
   testWidgets('StatusBadge renders label cleanly', (tester) async {
     await tester.pumpWidget(

@@ -85,7 +85,7 @@ void main() {
       );
 
       await tester.tap(find.text('Open Review'));
-      await tester.pumpAndSettle();
+      await settleDecode(tester);
 
       expect(find.text('Ảnh đạt chuẩn · Sẵn sàng phân tích'), findsOneWidget);
       expect(find.text('Đủ sáng'), findsOneWidget);
@@ -136,7 +136,7 @@ void main() {
       );
 
       await tester.tap(find.text('Open Dark Review'));
-      await tester.pumpAndSettle();
+      await settleDecode(tester);
 
       expect(find.text('Ảnh chưa đạt chuẩn · Nên chỉnh lại'), findsOneWidget);
       expect(find.text('Hơi tối'), findsOneWidget);
@@ -170,4 +170,18 @@ void main() {
       expect(find.text('Hướng dẫn chụp ảnh chuẩn'), findsOneWidget);
     },
   );
+}
+
+/// Lets the review screen's real-isolate image decode (`compute`) finish,
+/// then settles the UI. Finders skip offstage routes, hence `skipOffstage`.
+Future<void> settleDecode(WidgetTester tester) async {
+  await tester.pump();
+  final checking = find.text('Đang kiểm tra ảnh…', skipOffstage: false);
+  for (var i = 0; i < 100 && checking.evaluate().isNotEmpty; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump();
+  }
+  await tester.pumpAndSettle();
 }

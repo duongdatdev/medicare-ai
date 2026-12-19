@@ -109,7 +109,9 @@ String formatApiError(Object error) {
       return 'Yêu cầu thất bại (${error.response!.statusCode}).';
     }
   }
-  final text = error.toString().replaceFirst(RegExp(r'^FormatException:\s*'), '');
+  final text = error.toString().replaceFirst(
+    RegExp(r'^FormatException:\s*'),
+    '',
+  );
   return text.trim().isEmpty ? 'Đã xảy ra lỗi không xác định.' : text;
 }
-

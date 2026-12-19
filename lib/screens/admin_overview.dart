@@ -55,7 +55,8 @@ class _AdminOverviewState extends State<AdminOverview> {
       final totalPayroll = data.salaries.fold<int>(
         0,
         (sum, row) =>
-            sum + (((row as Map<String, dynamic>)['salary'] as num?)?.toInt() ?? 0),
+            sum +
+            (((row as Map<String, dynamic>)['salary'] as num?)?.toInt() ?? 0),
       );
 
       return RefreshIndicator(
@@ -153,11 +154,7 @@ class _AdminOverviewState extends State<AdminOverview> {
                 ];
                 if (!wide) {
                   return Column(
-                    children: [
-                      cards[0],
-                      const SizedBox(height: 10),
-                      cards[1],
-                    ],
+                    children: [cards[0], const SizedBox(height: 10), cards[1]],
                   );
                 }
                 return Row(
