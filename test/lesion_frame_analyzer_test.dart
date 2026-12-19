@@ -331,4 +331,107 @@ void main() {
       expect(bGrid[centerIdx], 220, reason: 'bgra rotation $deg');
     }
   });
+
+  test('detects off-center lesion overlapping border as offCenter in both square and circular modes', () {
+    final grid = _makeGrid(
+      pixelAt: (x, y) {
+        final dx = x - 15;
+        final dy = y - 48;
+        if (dx * dx + dy * dy <= 11 * 11) {
+          return 48 + (((x * 5 + y * 7) % 5) * 4);
+        }
+        return 152;
+      },
+    );
+
+    final squareResult = LesionFrameAnalyzer.analyzeLumaGrid(
+      grid,
+      circularMask: false,
+    );
+    expect(squareResult.framing, FramingState.offCenter);
+    expect(squareResult.isReady, isFalse);
+
+    final circularResult = LesionFrameAnalyzer.analyzeLumaGrid(
+      grid,
+      circularMask: true,
+    );
+    expect(circularResult.framing, FramingState.offCenter);
+    expect(circularResult.isReady, isFalse);
+  });
+
+  test('rejects non-skin scenes like green/purple blocks and B&W checkerboards', () {
+    final house = img.Image(width: 192, height: 192);
+    for (var y = 0; y < house.height; y++) {
+      for (var x = 0; x < house.width; x++) {
+        if (y < 64) {
+          house.setPixelRgba(x, y, 210, 235, 95, 255); // yellow-green
+        } else if (y < 110) {
+          house.setPixelRgba(x, y, 130, 92, 84, 255); // brown roof
+        } else if (x > 110 && x < 140) {
+          house.setPixelRgba(x, y, 128, 60, 168, 255); // purple door
+        } else {
+          house.setPixelRgba(x, y, 60, 190, 90, 255); // green wall
+        }
+      }
+    }
+    final houseRes = LesionFrameAnalyzer.analyzeImage(house);
+    expect(houseRes.framing, FramingState.noSubject);
+    expect(houseRes.isReady, isFalse);
+
+    final tv = img.Image(width: 192, height: 192);
+    for (var y = 0; y < tv.height; y++) {
+      for (var x = 0; x < tv.width; x++) {
+        final v = (((x ~/ 16) + (y ~/ 16)) % 2 == 0) ? 200 : 30;
+        tv.setPixelRgba(x, y, v, v, v, 255);
+      }
+    }
+    final tvRes = LesionFrameAnalyzer.analyzeImage(tv);
+    expect(tvRes.framing, FramingState.noSubject);
+    expect(tvRes.isReady, isFalse);
+  });
+
+  test('accepts diverse skin tones and erythema while remaining ready on centered lesion', () {
+    // Check raw RGB classifier across Fitzpatrick tones and dark mole
+    expect(LesionFrameAnalyzer.isSkinLikeRgb(235, 200, 178), isTrue); // pale
+    expect(LesionFrameAnalyzer.isSkinLikeRgb(190, 145, 118), isTrue); // medium
+    expect(LesionFrameAnalyzer.isSkinLikeRgb(98, 68, 52), isTrue); // dark
+    expect(LesionFrameAnalyzer.isSkinLikeRgb(42, 30, 24), isTrue); // very dark mole
+    expect(LesionFrameAnalyzer.isSkinLikeRgb(210, 95, 92), isTrue); // erythema
+    expect(LesionFrameAnalyzer.isSkinLikeRgb(60, 190, 90), isFalse); // green wall
+    expect(LesionFrameAnalyzer.isSkinLikeRgb(128, 60, 168), isFalse); // purple door
+    expect(LesionFrameAnalyzer.isSkinLikeRgb(180, 180, 180), isFalse); // neutral gray
+
+    final cases = <(List<int> bg, List<int> lesion)>[
+      ([222, 186, 162], [140, 88, 72]), // Fitzpatrick I/II
+      ([182, 140, 112], [96, 62, 46]), // Fitzpatrick III/IV
+      ([108, 76, 58], [46, 30, 24]), // Fitzpatrick V/VI well-lit
+      ([195, 148, 124], [198, 86, 82]), // red rash / erythema
+    ];
+
+    for (final (bg, lesion) in cases) {
+      final sample = img.Image(width: 192, height: 192);
+      for (var y = 0; y < sample.height; y++) {
+        for (var x = 0; x < sample.width; x++) {
+          final dx = x - 96;
+          final dy = y - 96;
+          if (dx * dx + dy * dy <= 28 * 28) {
+            final t = ((x * 3 + y * 5) % 5) * 4;
+            sample.setPixelRgba(
+              x,
+              y,
+              (lesion[0] + t).clamp(0, 255),
+              (lesion[1] + t).clamp(0, 255),
+              (lesion[2] + t).clamp(0, 255),
+              255,
+            );
+          } else {
+            sample.setPixelRgba(x, y, bg[0], bg[1], bg[2], 255);
+          }
+        }
+      }
+      final res = LesionFrameAnalyzer.analyzeImage(sample);
+      expect(res.framing, FramingState.ok, reason: 'bg=$bg lesion=$lesion');
+      expect(res.isReady, isTrue, reason: 'bg=$bg lesion=$lesion');
+    }
+  });
 }

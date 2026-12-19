@@ -104,16 +104,38 @@ abstract final class LesionFrameAnalyzer {
   static const double minSharpnessVariance = 45.0;
   static const double minSubjectStdDev = 7.5;
   static const double maxCentroidOffset = 0.42;
+  static const double minSkinPixelRatio = 0.55;
+
+  /// Permissive skin/lesion tone check in RGB covering Fitzpatrick I–VI,
+  /// erythema, brown/dark lesions, and warm tones while rejecting green walls,
+  /// purple/blue blocks, and neutral B&W checkerboards.
+  static bool isSkinLikeRgb(int r, int g, int b) {
+    final luma = (299 * r + 587 * g + 114 * b) ~/ 1000;
+    if (luma < 55) {
+      return r >= b && g <= r + 10;
+    }
+    return (r - b) >= 8 && r >= g - 4 && (g - r) <= 10;
+  }
+
+  /// Permissive skin/lesion tone check in YCbCr (`0..255` planes).
+  static bool isSkinLikeYuv(int y, int cb, int cr) {
+    if (y < 55) {
+      return cr >= 127 && cb <= 134;
+    }
+    return cr >= 131 && cr <= 188 && cb >= 72 && cb <= 130;
+  }
 
   /// Analyzes a square [gridSize]x[gridSize] grayscale luma grid (`0..255`).
   ///
   /// When [circularMask] is `true`, pixels outside the inscribed circle are
   /// ignored so the 4 square corners do not skew brightness, contrast, or
-  /// centering estimates.
+  /// centering estimates. When [skinRatio] is provided (`0..1`), frames with
+  /// too few skin-like pixels are reported as [FramingState.noSubject].
   static LesionFrameAnalysis analyzeLumaGrid(
     Uint8List luma, {
     int size = gridSize,
     bool circularMask = false,
+    double? skinRatio,
   }) {
     final total = size * size;
     if (luma.length < total || size < 16) {
@@ -134,16 +156,19 @@ abstract final class LesionFrameAnalyzer {
     final lapEnd = math.min(size - 1, size - lapStart);
     final innerMin = (size * 0.22).round();
     final innerMax = (size * 0.78).round();
+    final coreMin = (size * 0.30).round();
+    final coreMax = (size * 0.70).round();
 
     const outerAnnulusMinR2 = 0.72 * 0.72;
     const lapMaskR2 = 0.85 * 0.85;
     const centerMaskR2 = 0.56 * 0.56;
+    const coreMaskR2 = 0.42 * 0.42;
 
     var sum = 0.0;
     var sumSq = 0.0;
     var sampleCount = 0;
 
-    var outerSum = 0.0;
+    final outerHist = Int32List(256);
     var outerCount = 0;
 
     for (var y = 0; y < size; y++) {
@@ -154,7 +179,8 @@ abstract final class LesionFrameAnalyzer {
         final r2 = nx * nx + ny2;
         if (circularMask && r2 > 1.0) continue;
 
-        final v = luma[y * size + x].toDouble();
+        final iv = luma[y * size + x].clamp(0, 255);
+        final v = iv.toDouble();
         sum += v;
         sumSq += v * v;
         sampleCount++;
@@ -166,7 +192,7 @@ abstract final class LesionFrameAnalyzer {
                 y < margin ||
                 y >= size - margin);
         if (inOuter) {
-          outerSum += v;
+          outerHist[iv]++;
           outerCount++;
         }
       }
@@ -177,7 +203,21 @@ abstract final class LesionFrameAnalyzer {
         ? math.max(0.0, (sumSq / sampleCount) - (mean * mean))
         : 0.0;
     final stdDev = math.sqrt(variance);
-    final outerMean = outerCount > 0 ? outerSum / outerCount : mean;
+
+    // Histogram-based median prevents an off-center lesion overlapping the
+    // border from dragging the background baseline down.
+    var outerMedian = mean;
+    if (outerCount > 0) {
+      final target = outerCount ~/ 2;
+      var cumulative = 0;
+      for (var bin = 0; bin < 256; bin++) {
+        cumulative += outerHist[bin];
+        if (cumulative > target) {
+          outerMedian = bin.toDouble();
+          break;
+        }
+      }
+    }
 
     // Laplacian variance + salience centroid inside the ROI.
     var lapSum = 0.0;
@@ -192,6 +232,7 @@ abstract final class LesionFrameAnalyzer {
     var weightSum = 0.0;
     var weightedX = 0.0;
     var weightedY = 0.0;
+    var coreSalienceSum = 0.0;
 
     for (var y = 1; y < size - 1; y++) {
       final ny = (y - half) / half;
@@ -237,11 +278,17 @@ abstract final class LesionFrameAnalyzer {
           outerEdgeCount++;
         }
 
-        final salience = (c - outerMean).abs() + (absLap * 0.35);
-        if (salience > 4.0) {
+        final salience = (c - outerMedian).abs() + (absLap * 0.35);
+        if (salience > 12.0) {
           weightSum += salience;
           weightedX += nx * salience;
           weightedY += ny * salience;
+          final inCore = circularMask
+              ? r2 <= coreMaskR2
+              : (x >= coreMin && x < coreMax && y >= coreMin && y < coreMax);
+          if (inCore) {
+            coreSalienceSum += salience;
+          }
         }
       }
     }
@@ -276,11 +323,16 @@ abstract final class LesionFrameAnalyzer {
         ? SharpnessState.ok
         : SharpnessState.blurry;
 
+    final lowCoreSalience =
+        weightSum > 0 && (coreSalienceSum / weightSum) < 0.12;
+
     final FramingState framing;
-    if (stdDev < minSubjectStdDev && centerEdgeMean < 3.0) {
+    if ((skinRatio != null && skinRatio < minSkinPixelRatio) ||
+        (stdDev < minSubjectStdDev && centerEdgeMean < 3.0)) {
       framing = FramingState.noSubject;
     } else if (centroidOffset > maxCentroidOffset ||
-        (outerEdgeMean > centerEdgeMean * 1.65 && outerEdgeMean > 10.0)) {
+        (outerEdgeMean > centerEdgeMean * 1.65 && outerEdgeMean > 10.0) ||
+        (stdDev >= minSubjectStdDev && lowCoreSalience)) {
       framing = FramingState.offCenter;
     } else {
       framing = FramingState.ok;
@@ -447,6 +499,137 @@ abstract final class LesionFrameAnalyzer {
     return out;
   }
 
+  /// Computes the ratio (`0..1`) of skin-like pixels inside the sampled ROI
+  /// from raw YUV420 planes.
+  static double sampleYuv420SkinRatio({
+    required Uint8List yPlane,
+    required Uint8List uPlane,
+    required Uint8List vPlane,
+    required int width,
+    required int height,
+    required int yBytesPerRow,
+    required int uBytesPerRow,
+    required int vBytesPerRow,
+    int yBytesPerPixel = 1,
+    int uBytesPerPixel = 1,
+    int vBytesPerPixel = 1,
+    Rect? normalizedRect,
+    int rotationDegrees = 0,
+    double guideFraction = 0.70,
+    bool circularMask = true,
+    int targetSize = gridSize,
+  }) {
+    if (width <= 0 ||
+        height <= 0 ||
+        yPlane.isEmpty ||
+        uPlane.isEmpty ||
+        vPlane.isEmpty) {
+      return 0.0;
+    }
+
+    final rect = normalizedRect ??
+        Rect.fromCenter(
+          center: const Offset(0.5, 0.5),
+          width: guideFraction,
+          height: guideFraction,
+        );
+    final half = (targetSize - 1) / 2.0;
+    var skinCount = 0;
+    var totalCount = 0;
+
+    for (var gy = 0; gy < targetSize; gy++) {
+      final ny = (gy - half) / half;
+      final ny2 = ny * ny;
+      final v = rect.top + ((gy + 0.5) / targetSize) * rect.height;
+      for (var gx = 0; gx < targetSize; gx++) {
+        final nx = (gx - half) / half;
+        if (circularMask && (nx * nx + ny2) > 1.0) continue;
+
+        final u = rect.left + ((gx + 0.5) / targetSize) * rect.width;
+        final mapped = LesionGuideGeometry.mapDisplayToBufferNormalized(
+          Offset(u, v),
+          rotationDegrees,
+        );
+        final sx = (mapped.dx * width).floor().clamp(0, width - 1).toInt();
+        final sy = (mapped.dy * height).floor().clamp(0, height - 1).toInt();
+        final yIdx = sy * yBytesPerRow + sx * yBytesPerPixel;
+        final uvX = sx >> 1;
+        final uvY = sy >> 1;
+        final uIdx = uvY * uBytesPerRow + uvX * uBytesPerPixel;
+        final vIdx = uvY * vBytesPerRow + uvX * vBytesPerPixel;
+        if (yIdx >= 0 &&
+            yIdx < yPlane.length &&
+            uIdx >= 0 &&
+            uIdx < uPlane.length &&
+            vIdx >= 0 &&
+            vIdx < vPlane.length) {
+          totalCount++;
+          if (isSkinLikeYuv(yPlane[yIdx], uPlane[uIdx], vPlane[vIdx])) {
+            skinCount++;
+          }
+        }
+      }
+    }
+
+    return totalCount > 0 ? skinCount / totalCount : 0.0;
+  }
+
+  /// Computes the ratio (`0..1`) of skin-like pixels inside the sampled ROI
+  /// from raw BGRA8888 bytes.
+  static double sampleBgraSkinRatio({
+    required Uint8List bgraBytes,
+    required int width,
+    required int height,
+    required int bytesPerRow,
+    Rect? normalizedRect,
+    int rotationDegrees = 0,
+    double guideFraction = 0.70,
+    bool circularMask = true,
+    int targetSize = gridSize,
+  }) {
+    if (width <= 0 || height <= 0 || bgraBytes.isEmpty) return 0.0;
+
+    final rect = normalizedRect ??
+        Rect.fromCenter(
+          center: const Offset(0.5, 0.5),
+          width: guideFraction,
+          height: guideFraction,
+        );
+    final half = (targetSize - 1) / 2.0;
+    var skinCount = 0;
+    var totalCount = 0;
+
+    for (var gy = 0; gy < targetSize; gy++) {
+      final ny = (gy - half) / half;
+      final ny2 = ny * ny;
+      final v = rect.top + ((gy + 0.5) / targetSize) * rect.height;
+      for (var gx = 0; gx < targetSize; gx++) {
+        final nx = (gx - half) / half;
+        if (circularMask && (nx * nx + ny2) > 1.0) continue;
+
+        final u = rect.left + ((gx + 0.5) / targetSize) * rect.width;
+        final mapped = LesionGuideGeometry.mapDisplayToBufferNormalized(
+          Offset(u, v),
+          rotationDegrees,
+        );
+        final sx = (mapped.dx * width).floor().clamp(0, width - 1).toInt();
+        final sy = (mapped.dy * height).floor().clamp(0, height - 1).toInt();
+        final idx = sy * bytesPerRow + sx * 4;
+        if (idx >= 0 && idx + 2 < bgraBytes.length) {
+          totalCount++;
+          final b = bgraBytes[idx];
+          final g = bgraBytes[idx + 1];
+          final r = bgraBytes[idx + 2];
+          if (isSkinLikeRgb(r, g, b)) {
+            skinCount++;
+          }
+        }
+      }
+    }
+
+    return totalCount > 0 ? skinCount / totalCount : 0.0;
+  }
+
   /// Analyzes already-cropped 1:1 encoded image bytes (JPEG/PNG).
   static LesionFrameAnalysis analyzeCroppedBytes(Uint8List imageBytes) {
     final decoded = img.decodeImage(imageBytes);
@@ -480,6 +663,7 @@ abstract final class LesionFrameAnalyzer {
     final startY = (h - cropSide) ~/ 2;
 
     final grid = Uint8List(gridSize * gridSize);
+    var skinCount = 0;
     for (var gy = 0; gy < gridSize; gy++) {
       final sy = startY +
           ((gy + 0.5) * cropSide / gridSize)
@@ -493,14 +677,24 @@ abstract final class LesionFrameAnalyzer {
                 .clamp(0, cropSide - 1)
                 .toInt();
         final pixel = image.getPixel(sx, sy);
-        final luma = ((299 * pixel.r + 587 * pixel.g + 114 * pixel.b) / 1000)
+        final r = pixel.r.round().clamp(0, 255).toInt();
+        final g = pixel.g.round().clamp(0, 255).toInt();
+        final b = pixel.b.round().clamp(0, 255).toInt();
+        if (isSkinLikeRgb(r, g, b)) {
+          skinCount++;
+        }
+        final luma = ((299 * r + 587 * g + 114 * b) / 1000)
             .round()
             .clamp(0, 255)
             .toInt();
         grid[gy * gridSize + gx] = luma;
       }
     }
-    return analyzeLumaGrid(grid, size: gridSize);
+    return analyzeLumaGrid(
+      grid,
+      size: gridSize,
+      skinRatio: skinCount / (gridSize * gridSize),
+    );
   }
 
   /// Crops a decoded [oriented] image to a 1:1 square using [normalizedRect]

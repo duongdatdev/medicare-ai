@@ -368,6 +368,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
           : 0;
 
       Uint8List? grid;
+      double? skinRatio;
       if ((image.format.group == ImageFormatGroup.yuv420 ||
               image.format.group == ImageFormatGroup.nv21) &&
           image.planes.isNotEmpty) {
@@ -382,6 +383,26 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
           normalizedRect: normRect,
           rotationDegrees: rotationDegrees,
         );
+        if (image.planes.length >= 3) {
+          final uPlane = image.planes[1];
+          final vPlane = image.planes[2];
+          skinRatio = LesionFrameAnalyzer.sampleYuv420SkinRatio(
+            yPlane: plane.bytes,
+            uPlane: uPlane.bytes,
+            vPlane: vPlane.bytes,
+            width: image.width,
+            height: image.height,
+            yBytesPerRow: plane.bytesPerRow,
+            uBytesPerRow: uPlane.bytesPerRow,
+            vBytesPerRow: vPlane.bytesPerRow,
+            yBytesPerPixel: plane.bytesPerPixel ?? 1,
+            uBytesPerPixel: uPlane.bytesPerPixel ?? 1,
+            vBytesPerPixel: vPlane.bytesPerPixel ?? 1,
+            normalizedRect: normRect,
+            rotationDegrees: rotationDegrees,
+            guideFraction: LesionGuideGeometry.defaultOuterWidthFraction,
+          );
+        }
       } else if (image.format.group == ImageFormatGroup.bgra8888 &&
           image.planes.isNotEmpty) {
         final plane = image.planes.first;
@@ -394,12 +415,22 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
           normalizedRect: normRect,
           rotationDegrees: rotationDegrees,
         );
+        skinRatio = LesionFrameAnalyzer.sampleBgraSkinRatio(
+          bgraBytes: plane.bytes,
+          width: image.width,
+          height: image.height,
+          bytesPerRow: plane.bytesPerRow,
+          normalizedRect: normRect,
+          rotationDegrees: rotationDegrees,
+          guideFraction: LesionGuideGeometry.defaultOuterWidthFraction,
+        );
       }
 
       if (grid != null && mounted) {
         final analysis = LesionFrameAnalyzer.analyzeLumaGrid(
           grid,
           circularMask: true,
+          skinRatio: skinRatio,
         );
         // Never infer moveCloser from blur or single-spot area on real frames.
         final prevState = _guidanceTracker.state;
