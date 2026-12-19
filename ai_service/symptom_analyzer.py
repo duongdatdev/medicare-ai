@@ -39,7 +39,7 @@ def analyze_symptoms(symptoms: str, service_dir: Path) -> Any:
         'Trả về JSON là một mảng tối đa ba object có "disease", '
         '"confidence" (số từ 0 đến 1), và "reason" (tiếng Việt ngắn gọn).'
     )
-    client = genai.Client(api_key=api_key)
+    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(api_version="v1beta"))
     response = client.models.generate_content(
         model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
         contents=prompt,
