@@ -21,7 +21,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('DACN Clinic'), findsOneWidget);
+    expect(find.text('Clinic'), findsOneWidget);
     expect(find.text('Đăng nhập'), findsOneWidget);
     expect(find.text('Email'), findsOneWidget);
     expect(find.text('Mật khẩu'), findsOneWidget);

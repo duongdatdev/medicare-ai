@@ -32,7 +32,7 @@ class DacnApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'DACN Clinic - Đặt lịch khám',
+    title: 'Clinic - Đặt lịch khám',
     debugShowCheckedModeBanner: false,
     theme: AppTheme.light(),
     home: const AuthGate(),
@@ -142,17 +142,13 @@ class _SignInScreenState extends State<SignInScreen> {
     ),
     child: Row(
       children: [
-        Container(
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.16),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: const Icon(
-            Icons.local_hospital_rounded,
-            size: 30,
-            color: Colors.white,
+        ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: Image.asset(
+            'assets/images/clinic_logo.png',
+            width: 52,
+            height: 52,
+            fit: BoxFit.cover,
           ),
         ),
         const SizedBox(width: 14),
@@ -161,7 +157,7 @@ class _SignInScreenState extends State<SignInScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'DACN Clinic',
+                'Clinic',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 20,
@@ -194,22 +190,18 @@ class _SignInScreenState extends State<SignInScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.16),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: const Icon(
-            Icons.local_hospital_rounded,
-            size: 32,
-            color: Colors.white,
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: Image.asset(
+            'assets/images/clinic_logo.png',
+            width: 56,
+            height: 56,
+            fit: BoxFit.cover,
           ),
         ),
         const SizedBox(height: 20),
         const Text(
-          'DACN Clinic',
+          'Clinic',
           style: TextStyle(
             color: Colors.white,
             fontSize: 28,
@@ -470,16 +462,13 @@ class _RoleHomeState extends State<RoleHome> {
         title: Row(
           children: [
             if (!isWide) ...[
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: AppColors.primarySoft,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.local_hospital_rounded,
-                  size: 18,
-                  color: AppColors.primaryDark,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.asset(
+                  'assets/images/clinic_logo.png',
+                  width: 32,
+                  height: 32,
+                  fit: BoxFit.cover,
                 ),
               ),
               const SizedBox(width: 10),
@@ -526,7 +515,7 @@ class _RoleHomeState extends State<RoleHome> {
                                   Text(
                                     session?.name?.isNotEmpty == true
                                         ? session!.name!
-                                        : 'DACN Clinic',
+                                        : 'Clinic',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
