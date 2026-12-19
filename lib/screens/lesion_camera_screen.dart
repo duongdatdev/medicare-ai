@@ -219,20 +219,50 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
           ? ImageFormatGroup.bgra8888
           : ImageFormatGroup.yuv420;
 
-      final controller = CameraController(
-        selected,
+      const presets = <ResolutionPreset>[
         ResolutionPreset.high,
-        enableAudio: false,
-        imageFormatGroup: formatGroup,
-      );
+        ResolutionPreset.medium,
+        ResolutionPreset.low,
+      ];
 
-      await controller.initialize();
-      if (!mounted || generation != _initGeneration) {
-        await controller.dispose();
-        return;
+      CameraController? initializedController;
+      CameraException? lastCameraError;
+      for (final preset in presets) {
+        final candidate = CameraController(
+          selected,
+          preset,
+          enableAudio: false,
+          imageFormatGroup: formatGroup,
+        );
+        try {
+          await candidate.initialize();
+          if (!mounted || generation != _initGeneration) {
+            await candidate.dispose();
+            return;
+          }
+          initializedController = candidate;
+          break;
+        } on CameraException catch (e) {
+          lastCameraError = e;
+          await candidate.dispose();
+          final denied = e.code.toLowerCase().contains('access') ||
+              e.code.toLowerCase().contains('permission');
+          if (denied) rethrow;
+          debugPrint(
+            'Camera init failed for preset $preset (${e.code}): ${e.description}',
+          );
+        }
       }
 
-      _controller = controller;
+      if (initializedController == null) {
+        throw lastCameraError ??
+            CameraException(
+              'initFailed',
+              'No supported camera preset initialized',
+            );
+      }
+
+      _controller = initializedController;
       _flashOn = false;
       setState(() => _initializing = false);
       await _startStream();
@@ -240,20 +270,22 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       if (!mounted || generation != _initGeneration) return;
       final denied = e.code.toLowerCase().contains('access') ||
           e.code.toLowerCase().contains('permission');
+      debugPrint('LesionCameraScreen CameraException: ${e.code} ${e.description}');
       setState(() {
         _initializing = false;
         _guidanceTracker.markStreamUnavailable();
         _errorMessage = denied
             ? 'Ứng dụng chưa được cấp quyền Camera. Vui lòng cấp quyền trong Cài đặt hoặc dùng ảnh từ Thư viện.'
-            : 'Không thể khởi động camera (${e.description ?? e.code}).';
+            : 'Không thể khởi động camera trực tiếp trên thiết bị này. Bạn có thể dùng Camera hệ thống hoặc chọn ảnh từ Thư viện.';
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted || generation != _initGeneration) return;
+      debugPrint('LesionCameraScreen init error: $e');
       setState(() {
         _initializing = false;
         _guidanceTracker.markStreamUnavailable();
         _errorMessage =
-            'Không thể mở camera trực tiếp trên thiết bị này.';
+            'Không thể khởi động camera trực tiếp trên thiết bị này. Bạn có thể dùng Camera hệ thống hoặc chọn ảnh từ Thư viện.';
       });
     } finally {
       if (generation == _initGeneration) {
