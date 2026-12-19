@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show Rect;
 
 import 'package:dacn_app/utils/lesion_frame_analyzer.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -176,5 +177,158 @@ void main() {
       LesionFrameAnalyzer.analyzeLumaGrid(bgraGrid).framing,
       FramingState.ok,
     );
+  });
+
+  test('circularMask excludes dark high-contrast corners outside circle', () {
+    final grid = _makeGrid(
+      pixelAt: (x, y) {
+        // Put high-contrast dark patches strictly outside the inscribed circle
+        // (top-left corner where r > 1.0).
+        if (x < 12 && y < 12) {
+          return ((x + y) % 2 == 0) ? 10 : 250;
+        }
+        final dx = x - 48;
+        final dy = y - 48;
+        if (dx * dx + dy * dy <= 14 * 14) {
+          return 88 + (((x * 3 + y * 5) % 5) * 4);
+        }
+        return 165;
+      },
+    );
+
+    final circular = LesionFrameAnalyzer.analyzeLumaGrid(
+      grid,
+      circularMask: true,
+    );
+    expect(circular.lighting, LightingState.ok);
+    expect(circular.sharpness, SharpnessState.ok);
+    expect(circular.framing, FramingState.ok);
+    expect(circular.isReady, isTrue);
+  });
+
+  test('circularMask still detects off-center, blurry, dark, bright, and blank frames', () {
+    // Off-center inside circle (near left edge along horizontal midline)
+    final offCenter = _makeGrid(
+      pixelAt: (x, y) {
+        final dx = x - 14;
+        final dy = y - 48;
+        if (dx * dx + dy * dy <= 9 * 9) {
+          return 72 + (((x + y) % 3) * 6);
+        }
+        return 165;
+      },
+    );
+    expect(
+      LesionFrameAnalyzer.analyzeLumaGrid(
+        offCenter,
+        circularMask: true,
+      ).framing,
+      FramingState.offCenter,
+    );
+
+    // Blurry radial ramp
+    final blurry = _makeGrid(
+      pixelAt: (x, y) {
+        final dx = x - 48;
+        final dy = y - 48;
+        final t = (math.sqrt(dx * dx + dy * dy) / 36.0).clamp(0.0, 1.0);
+        return (100 + 60 * t).round();
+      },
+    );
+    expect(
+      LesionFrameAnalyzer.analyzeLumaGrid(
+        blurry,
+        circularMask: true,
+      ).sharpness,
+      SharpnessState.blurry,
+    );
+
+    // Too dark / too bright / blank
+    expect(
+      LesionFrameAnalyzer.analyzeLumaGrid(
+        _makeGrid(pixelAt: (_, _) => 20),
+        circularMask: true,
+      ).lighting,
+      LightingState.tooDark,
+    );
+    expect(
+      LesionFrameAnalyzer.analyzeLumaGrid(
+        _makeGrid(pixelAt: (_, _) => 240),
+        circularMask: true,
+      ).lighting,
+      LightingState.tooBright,
+    );
+    expect(
+      LesionFrameAnalyzer.analyzeLumaGrid(
+        _makeGrid(pixelAt: (_, _) => 150),
+        circularMask: true,
+      ).framing,
+      FramingState.noSubject,
+    );
+  });
+
+  test('sampleLumaPlane and sampleBgraPlane honor normalizedRect and rotation', () {
+    const rawW = 100;
+    const rawH = 60;
+    // Place a single bright marker at display (u=0.25, v=0.25) for rotation 0, 90, 270.
+    for (final deg in [0, 90, 270]) {
+      final yPlane = Uint8List(rawW * rawH)..fillRange(0, rawW * rawH, 40);
+      final bgra = Uint8List(rawW * rawH * 4);
+      for (var i = 0; i < bgra.length; i += 4) {
+        bgra[i] = 40;
+        bgra[i + 1] = 40;
+        bgra[i + 2] = 40;
+        bgra[i + 3] = 255;
+      }
+
+      // Compute raw pixel corresponding to display (u=0.2, v=0.3)
+      final (double su, double sv) = switch (deg) {
+        90 => (0.3, 0.8),
+        270 => (0.7, 0.2),
+        _ => (0.2, 0.3),
+      };
+      final rx = (su * rawW).floor().clamp(0, rawW - 1);
+      final ry = (sv * rawH).floor().clamp(0, rawH - 1);
+      for (var dy = -2; dy <= 2; dy++) {
+        for (var dx = -2; dx <= 2; dx++) {
+          final px = (rx + dx).clamp(0, rawW - 1);
+          final py = (ry + dy).clamp(0, rawH - 1);
+          yPlane[py * rawW + px] = 220;
+          final bi = (py * rawW + px) * 4;
+          bgra[bi] = 220;
+          bgra[bi + 1] = 220;
+          bgra[bi + 2] = 220;
+        }
+      }
+
+      final roi = Rect.fromCenter(
+        center: const Offset(0.2, 0.3),
+        width: 0.2,
+        height: 0.2,
+      );
+      final yGrid = LesionFrameAnalyzer.sampleLumaPlane(
+        yPlane: yPlane,
+        width: rawW,
+        height: rawH,
+        bytesPerRow: rawW,
+        normalizedRect: roi,
+        rotationDegrees: deg,
+        targetSize: 16,
+      );
+      final bGrid = LesionFrameAnalyzer.sampleBgraPlane(
+        bgraBytes: bgra,
+        width: rawW,
+        height: rawH,
+        bytesPerRow: rawW * 4,
+        normalizedRect: roi,
+        rotationDegrees: deg,
+        targetSize: 16,
+      );
+
+      // Center of sampled ROI should hit the bright marker.
+      final centerIdx = 8 * 16 + 8;
+      expect(yGrid[centerIdx], 220, reason: 'yPlane rotation $deg');
+      expect(bGrid[centerIdx], 220, reason: 'bgra rotation $deg');
+    }
   });
 }

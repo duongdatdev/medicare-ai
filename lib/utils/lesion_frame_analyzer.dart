@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' show Rect;
+import 'dart:ui' show Offset, Rect;
 
 import 'package:image/image.dart' as img;
+
+import 'lesion_guide_geometry.dart';
 
 enum LightingState { ok, tooDark, tooBright }
 
@@ -104,9 +106,14 @@ abstract final class LesionFrameAnalyzer {
   static const double maxCentroidOffset = 0.42;
 
   /// Analyzes a square [gridSize]x[gridSize] grayscale luma grid (`0..255`).
+  ///
+  /// When [circularMask] is `true`, pixels outside the inscribed circle are
+  /// ignored so the 4 square corners do not skew brightness, contrast, or
+  /// centering estimates.
   static LesionFrameAnalysis analyzeLumaGrid(
     Uint8List luma, {
     int size = gridSize,
+    bool circularMask = false,
   }) {
     final total = size * size;
     if (luma.length < total || size < 16) {
@@ -121,39 +128,58 @@ abstract final class LesionFrameAnalyzer {
       );
     }
 
+    final half = (size - 1) / 2.0;
+    final margin = math.max(2, (size * 0.15).round());
+    final lapStart = math.max(1, (size * 0.10).round());
+    final lapEnd = math.min(size - 1, size - lapStart);
+    final innerMin = (size * 0.22).round();
+    final innerMax = (size * 0.78).round();
+
+    const outerAnnulusMinR2 = 0.72 * 0.72;
+    const lapMaskR2 = 0.85 * 0.85;
+    const centerMaskR2 = 0.56 * 0.56;
+
     var sum = 0.0;
     var sumSq = 0.0;
-    for (var i = 0; i < total; i++) {
-      final v = luma[i].toDouble();
-      sum += v;
-      sumSq += v * v;
-    }
-    final mean = sum / total;
-    final variance = math.max(0.0, (sumSq / total) - (mean * mean));
-    final stdDev = math.sqrt(variance);
+    var sampleCount = 0;
 
-    // Outer 15% border baseline to separate centered lesion/skin from edges.
-    final margin = math.max(2, (size * 0.15).round());
     var outerSum = 0.0;
     var outerCount = 0;
+
     for (var y = 0; y < size; y++) {
+      final ny = (y - half) / half;
+      final ny2 = ny * ny;
       for (var x = 0; x < size; x++) {
-        final inOuter =
-            x < margin ||
-            x >= size - margin ||
-            y < margin ||
-            y >= size - margin;
+        final nx = (x - half) / half;
+        final r2 = nx * nx + ny2;
+        if (circularMask && r2 > 1.0) continue;
+
+        final v = luma[y * size + x].toDouble();
+        sum += v;
+        sumSq += v * v;
+        sampleCount++;
+
+        final inOuter = circularMask
+            ? r2 >= outerAnnulusMinR2
+            : (x < margin ||
+                x >= size - margin ||
+                y < margin ||
+                y >= size - margin);
         if (inOuter) {
-          outerSum += luma[y * size + x];
+          outerSum += v;
           outerCount++;
         }
       }
     }
+
+    final mean = sampleCount > 0 ? sum / sampleCount : 0.0;
+    final variance = sampleCount > 0
+        ? math.max(0.0, (sumSq / sampleCount) - (mean * mean))
+        : 0.0;
+    final stdDev = math.sqrt(variance);
     final outerMean = outerCount > 0 ? outerSum / outerCount : mean;
 
-    // Laplacian variance inside the central 80% ROI + salience centroid.
-    final lapStart = math.max(1, (size * 0.10).round());
-    final lapEnd = math.min(size - 1, size - lapStart);
+    // Laplacian variance + salience centroid inside the ROI.
     var lapSum = 0.0;
     var lapSqSum = 0.0;
     var lapCount = 0;
@@ -166,13 +192,15 @@ abstract final class LesionFrameAnalyzer {
     var weightSum = 0.0;
     var weightedX = 0.0;
     var weightedY = 0.0;
-    final half = (size - 1) / 2.0;
-
-    final innerMin = (size * 0.22).round();
-    final innerMax = (size * 0.78).round();
 
     for (var y = 1; y < size - 1; y++) {
+      final ny = (y - half) / half;
+      final ny2 = ny * ny;
       for (var x = 1; x < size - 1; x++) {
+        final nx = (x - half) / half;
+        final r2 = nx * nx + ny2;
+        if (circularMask && r2 > 1.0) continue;
+
         final idx = y * size + x;
         final c = luma[idx].toDouble();
         final lap =
@@ -183,29 +211,34 @@ abstract final class LesionFrameAnalyzer {
             luma[idx + size];
         final absLap = lap.abs();
 
-        if (x >= lapStart && x < lapEnd && y >= lapStart && y < lapEnd) {
+        final inLapRoi = circularMask
+            ? r2 <= lapMaskR2
+            : (x >= lapStart && x < lapEnd && y >= lapStart && y < lapEnd);
+        if (inLapRoi) {
           lapSum += lap;
           lapSqSum += lap * lap;
           lapCount++;
         }
 
-        final inInner =
-            x >= innerMin && x < innerMax && y >= innerMin && y < innerMax;
+        final inInner = circularMask
+            ? r2 <= centerMaskR2
+            : (x >= innerMin && x < innerMax && y >= innerMin && y < innerMax);
+        final inOuter = circularMask
+            ? r2 >= outerAnnulusMinR2
+            : (x < margin ||
+                x >= size - margin ||
+                y < margin ||
+                y >= size - margin);
         if (inInner) {
           centerEdgeSum += absLap;
           centerEdgeCount++;
-        } else if (x < margin ||
-            x >= size - margin ||
-            y < margin ||
-            y >= size - margin) {
+        } else if (inOuter) {
           outerEdgeSum += absLap;
           outerEdgeCount++;
         }
 
         final salience = (c - outerMean).abs() + (absLap * 0.35);
         if (salience > 4.0) {
-          final nx = (x - half) / half;
-          final ny = (y - half) / half;
           weightSum += salience;
           weightedX += nx * salience;
           weightedY += ny * salience;
@@ -264,8 +297,12 @@ abstract final class LesionFrameAnalyzer {
     );
   }
 
-  /// Extracts a centered square [gridSize]x[gridSize] grid from raw YUV420/NV21
+  /// Extracts a square [gridSize]x[gridSize] grid from raw YUV420/NV21
   /// Y-plane bytes without allocating an intermediate full-frame image.
+  ///
+  /// When [normalizedRect] is provided, it is interpreted in upright display
+  /// coordinates and mapped back to raw sensor coordinates via
+  /// [rotationDegrees].
   static Uint8List sampleLumaPlane({
     required Uint8List yPlane,
     required int width,
@@ -273,10 +310,34 @@ abstract final class LesionFrameAnalyzer {
     required int bytesPerRow,
     int bytesPerPixel = 1,
     double guideFraction = 0.72,
+    Rect? normalizedRect,
+    int rotationDegrees = 0,
     int targetSize = gridSize,
   }) {
     final out = Uint8List(targetSize * targetSize);
     if (width <= 0 || height <= 0 || yPlane.isEmpty) return out;
+
+    if (normalizedRect != null) {
+      for (var gy = 0; gy < targetSize; gy++) {
+        final v = normalizedRect.top +
+            ((gy + 0.5) / targetSize) * normalizedRect.height;
+        for (var gx = 0; gx < targetSize; gx++) {
+          final u = normalizedRect.left +
+              ((gx + 0.5) / targetSize) * normalizedRect.width;
+          final mapped = LesionGuideGeometry.mapDisplayToBufferNormalized(
+            Offset(u, v),
+            rotationDegrees,
+          );
+          final sx = (mapped.dx * width).floor().clamp(0, width - 1).toInt();
+          final sy = (mapped.dy * height).floor().clamp(0, height - 1).toInt();
+          final idx = sy * bytesPerRow + sx * bytesPerPixel;
+          if (idx >= 0 && idx < yPlane.length) {
+            out[gy * targetSize + gx] = yPlane[idx];
+          }
+        }
+      }
+      return out;
+    }
 
     final cropSide = (math.min(width, height) * guideFraction)
         .round()
@@ -307,17 +368,50 @@ abstract final class LesionFrameAnalyzer {
     return out;
   }
 
-  /// Extracts a centered square [gridSize]x[gridSize] grayscale grid from BGRA8888 bytes.
+  /// Extracts a square [gridSize]x[gridSize] grayscale grid from BGRA8888 bytes.
+  ///
+  /// When [normalizedRect] is provided, it is interpreted in upright display
+  /// coordinates and mapped back to raw sensor coordinates via
+  /// [rotationDegrees].
   static Uint8List sampleBgraPlane({
     required Uint8List bgraBytes,
     required int width,
     required int height,
     required int bytesPerRow,
     double guideFraction = 0.72,
+    Rect? normalizedRect,
+    int rotationDegrees = 0,
     int targetSize = gridSize,
   }) {
     final out = Uint8List(targetSize * targetSize);
     if (width <= 0 || height <= 0 || bgraBytes.isEmpty) return out;
+
+    if (normalizedRect != null) {
+      for (var gy = 0; gy < targetSize; gy++) {
+        final v = normalizedRect.top +
+            ((gy + 0.5) / targetSize) * normalizedRect.height;
+        for (var gx = 0; gx < targetSize; gx++) {
+          final u = normalizedRect.left +
+              ((gx + 0.5) / targetSize) * normalizedRect.width;
+          final mapped = LesionGuideGeometry.mapDisplayToBufferNormalized(
+            Offset(u, v),
+            rotationDegrees,
+          );
+          final sx = (mapped.dx * width).floor().clamp(0, width - 1).toInt();
+          final sy = (mapped.dy * height).floor().clamp(0, height - 1).toInt();
+          final idx = sy * bytesPerRow + sx * 4;
+          if (idx >= 0 && idx + 2 < bgraBytes.length) {
+            final b = bgraBytes[idx];
+            final g = bgraBytes[idx + 1];
+            final r = bgraBytes[idx + 2];
+            out[gy * targetSize + gx] = ((299 * r + 587 * g + 114 * b) ~/ 1000)
+                .clamp(0, 255)
+                .toInt();
+          }
+        }
+      }
+      return out;
+    }
 
     final cropSide = (math.min(width, height) * guideFraction)
         .round()
