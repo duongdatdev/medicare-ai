@@ -997,21 +997,42 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     final analysis = _capturedAnalysis!;
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        shape: const Border(),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: _retake,
-        ),
-        title: const Text(
-          'Kiểm tra ảnh đã chụp',
-          style: TextStyle(color: Colors.white, fontSize: 17),
-        ),
-      ),
       body: Column(
         children: [
+          SafeArea(
+            bottom: false,
+            child: SizedBox(
+              height: _topBarContentHeight,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Quay lại',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      icon: const Icon(Icons.arrow_back, color: Colors.white),
+                      onPressed: _retake,
+                    ),
+                    const Expanded(
+                      child: Text(
+                        'Xem lại ảnh chụp',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 17.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 48),
+                  ],
+                ),
+              ),
+            ),
+          ),
           Expanded(
             child: Center(
               child: Padding(
@@ -1020,16 +1041,16 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
                   aspectRatio: 1,
                   child: Container(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(20),
                       border: Border.all(
                         color: analysis.isReady
-                            ? AppColors.successFg
-                            : AppColors.warningFg,
-                        width: 3,
+                            ? LesionCameraPalette.readyRing
+                            : LesionCameraPalette.warningRing,
+                        width: 2.8,
                       ),
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(15),
+                      borderRadius: BorderRadius.circular(17.2),
                       child: Image.memory(bytes, fit: BoxFit.cover),
                     ),
                   ),
@@ -1037,57 +1058,12 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
               ),
             ),
           ),
-          SafeArea(
-            top: false,
-            child: Container(
-              color: const Color(0xFF0F172A),
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  LesionCheckBadges(analysis: analysis, darkSurface: true),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            side: const BorderSide(color: Colors.white30),
-                          ),
-                          onPressed: _retake,
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('Chụp lại'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        flex: 2,
-                        child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: analysis.isReady
-                                ? AppColors.primary
-                                : AppColors.warningFg,
-                          ),
-                          onPressed: _confirmCaptured,
-                          icon: Icon(
-                            analysis.isReady
-                                ? Icons.check
-                                : Icons.warning_amber_rounded,
-                          ),
-                          label: Text(
-                            analysis.isReady
-                                ? 'Dùng ảnh này'
-                                : 'Vẫn dùng ảnh này',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+          LesionReviewBottomPanel(
+            analysis: analysis,
+            secondaryLabel: 'Chụp lại',
+            secondaryIcon: Icons.refresh,
+            onSecondary: _retake,
+            onConfirm: _confirmCaptured,
           ),
         ],
       ),

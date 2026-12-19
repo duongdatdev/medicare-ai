@@ -7,6 +7,7 @@ import 'package:image/image.dart' as img;
 
 import '../theme/app_colors.dart';
 import '../utils/lesion_frame_analyzer.dart';
+import '../widgets/lesion_camera_widgets.dart';
 import '../widgets/lesion_check_widgets.dart';
 
 /// Lets the user align an image (e.g. from gallery or fallback camera) inside
@@ -40,7 +41,6 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
   img.Image? _decoded;
   LesionFrameAnalysis? _analysis;
   bool _decodeError = false;
-  bool _showGuide = false;
   bool _saving = false;
   bool _initializedTransform = false;
   Size _viewportSize = Size.zero;
@@ -200,69 +200,106 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
     }
   }
 
+  void _openHelp() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => const LesionCaptureHelpSheet(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final analysis = _analysis;
     final frameColor = analysis == null
         ? Colors.white
-        : (analysis.isReady ? AppColors.successFg : AppColors.warningFg);
+        : (analysis.isReady
+              ? LesionCameraPalette.readyRing
+              : LesionCameraPalette.warningRing);
 
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        shape: const Border(),
-        title: Text(
-          widget.title,
-          style: const TextStyle(color: Colors.white, fontSize: 17),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Hướng dẫn chụp chuẩn',
-            onPressed: () => setState(() => _showGuide = !_showGuide),
-            icon: Icon(
-              _showGuide ? Icons.help : Icons.help_outline,
-              color: Colors.white,
-            ),
-          ),
-        ],
-      ),
-      body: _decodeError
-          ? Center(
+      body: Column(
+        children: [
+          SafeArea(
+            bottom: false,
+            child: SizedBox(
+              height: 56,
               child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Row(
                   children: [
-                    const Icon(
-                      Icons.broken_image_outlined,
-                      color: Colors.white70,
-                      size: 48,
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Không đọc được tệp ảnh đã chọn.',
-                      style: TextStyle(color: Colors.white, fontSize: 15),
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton(
+                    IconButton(
+                      tooltip: 'Quay lại',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      icon: const Icon(Icons.arrow_back, color: Colors.white),
                       onPressed: () => Navigator.pop(context),
-                      child: const Text('Quay lại'),
+                    ),
+                    Expanded(
+                      child: Text(
+                        widget.title,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 17.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Hướng dẫn chụp chuẩn',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      onPressed: _openHelp,
+                      icon: const Icon(
+                        Icons.help_outline,
+                        color: Colors.white,
+                      ),
                     ),
                   ],
                 ),
               ),
-            )
-          : Column(
-              children: [
-                if (_showGuide)
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(14, 4, 14, 8),
-                    child: LesionGuideTipsCard(darkOverlay: true, compact: true),
-                  ),
-                Expanded(
-                  child: LayoutBuilder(
+            ),
+          ),
+          Expanded(
+            child: _decodeError
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.broken_image_outlined,
+                            color: Colors.white70,
+                            size: 48,
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Không đọc được tệp ảnh đã chọn.',
+                            style: TextStyle(color: Colors.white, fontSize: 15),
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: const Text('Quay lại'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : LayoutBuilder(
                     builder: (context, constraints) {
                       final size = constraints.biggest;
                       if (size != _viewportSize) {
@@ -298,7 +335,7 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
                             ),
                           ),
                           Positioned(
-                            top: 12,
+                            top: 10,
                             left: 16,
                             right: 16,
                             child: IgnorePointer(
@@ -313,7 +350,7 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: const Text(
-                                    'Kéo hoặc chụm ngón tay để đưa vùng tổn thương vào khung',
+                                    'Kéo hoặc chụm ngón tay để căn vùng da',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       color: Colors.white,
@@ -329,74 +366,17 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
                       );
                     },
                   ),
-                ),
-                SafeArea(
-                  top: false,
-                  child: Container(
-                    color: const Color(0xFF0F172A),
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        LesionCheckBadges(
-                          analysis: analysis,
-                          darkSurface: true,
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton(
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: Colors.white,
-                                  side: const BorderSide(color: Colors.white30),
-                                ),
-                                onPressed: _saving
-                                    ? null
-                                    : () => Navigator.pop(context),
-                                child: Text(widget.retakeLabel),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              flex: 2,
-                              child: FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor:
-                                      (analysis?.isReady ?? true)
-                                          ? AppColors.primary
-                                          : AppColors.warningFg,
-                                ),
-                                onPressed: _saving ? null : _confirm,
-                                icon: _saving
-                                    ? const SizedBox.square(
-                                        dimension: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
-                                        ),
-                                      )
-                                    : Icon(
-                                        (analysis?.isReady ?? true)
-                                            ? Icons.check
-                                            : Icons.warning_amber_rounded,
-                                      ),
-                                label: Text(
-                                  (analysis?.isReady ?? true)
-                                      ? 'Dùng ảnh này'
-                                      : 'Vẫn dùng ảnh này',
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+          ),
+          if (!_decodeError)
+            LesionReviewBottomPanel(
+              analysis: analysis,
+              secondaryLabel: widget.retakeLabel,
+              saving: _saving,
+              onSecondary: _saving ? null : () => Navigator.pop(context),
+              onConfirm: _saving ? null : _confirm,
             ),
+        ],
+      ),
     );
   }
 }

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:dacn_app/screens/lesion_camera_screen.dart';
 import 'package:dacn_app/screens/lesion_frame_review_screen.dart';
+import 'package:dacn_app/utils/lesion_frame_analyzer.dart';
 import 'package:dacn_app/utils/lesion_guidance.dart';
 import 'package:dacn_app/utils/lesion_guide_geometry.dart';
 import 'package:dacn_app/widgets/lesion_camera_widgets.dart';
@@ -377,5 +378,70 @@ void main() {
     expect(popped!.filename, 'gallery_sample.jpg');
     final outImg = img.decodeImage(popped!.bytes)!;
     expect(outImg.width, outImg.height);
+  });
+
+  testWidgets('LesionReviewBottomPanel renders cleanly on 360x640 and 390x844 at 1.0x and 1.3x', (
+    tester,
+  ) async {
+    addTearDown(() => tester.view.resetPhysicalSize());
+    addTearDown(() => tester.view.resetDevicePixelRatio());
+    tester.view.devicePixelRatio = 1.0;
+
+    const analyses = <LesionFrameAnalysis?>[
+      null,
+      LesionFrameAnalysis(
+        lighting: LightingState.ok,
+        sharpness: SharpnessState.ok,
+        framing: FramingState.ok,
+        meanLuma: 145,
+        sharpnessScore: 120,
+        lumaStdDev: 24,
+        centroidOffset: 0.08,
+      ),
+      LesionFrameAnalysis(
+        lighting: LightingState.ok,
+        sharpness: SharpnessState.ok,
+        framing: FramingState.offCenter,
+        meanLuma: 145,
+        sharpnessScore: 120,
+        lumaStdDev: 24,
+        centroidOffset: 0.65,
+      ),
+    ];
+
+    for (final size in [const Size(360, 640), const Size(390, 844)]) {
+      tester.view.physicalSize = size;
+      for (final scale in [1.0, 1.3]) {
+        for (final analysis in analyses) {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: MediaQuery(
+                data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+                child: Scaffold(
+                  backgroundColor: Colors.black,
+                  body: Column(
+                    children: [
+                      const Expanded(child: SizedBox.expand()),
+                      LesionReviewBottomPanel(
+                        analysis: analysis,
+                        secondaryLabel: 'Chọn ảnh khác',
+                        onSecondary: () {},
+                        onConfirm: () {},
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'Overflow for $analysis at $size scale $scale',
+          );
+        }
+      }
+    }
   });
 }

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../utils/lesion_frame_analyzer.dart';
 import '../utils/lesion_guidance.dart';
 import '../utils/lesion_guide_geometry.dart';
 
@@ -962,6 +963,268 @@ class _HelpExampleCard extends StatelessWidget {
               color: Colors.white.withValues(alpha: 0.82),
               fontSize: 11.5,
               height: 1.25,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Unified dark-teal bottom panel for post-capture (`Xem lại ảnh chụp`) and
+/// post-gallery-pick (`LesionFrameReviewScreen`) confirmation screens.
+class LesionReviewBottomPanel extends StatelessWidget {
+  const LesionReviewBottomPanel({
+    required this.analysis,
+    required this.secondaryLabel,
+    required this.onSecondary,
+    required this.onConfirm,
+    this.secondaryIcon,
+    this.saving = false,
+    super.key,
+  });
+
+  final LesionFrameAnalysis? analysis;
+  final String secondaryLabel;
+  final IconData? secondaryIcon;
+  final bool saving;
+  final VoidCallback? onSecondary;
+  final VoidCallback? onConfirm;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = analysis;
+    final ready = current?.isReady ?? false;
+    final statusColor = current == null
+        ? Colors.white
+        : (ready
+              ? LesionCameraPalette.readyRing
+              : LesionCameraPalette.warningRing);
+    final headline = current == null
+        ? 'Đang kiểm tra ảnh…'
+        : (ready
+              ? 'Ảnh đạt chuẩn · Sẵn sàng phân tích'
+              : 'Ảnh chưa đạt chuẩn · Nên chỉnh lại');
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: LesionCameraPalette.panelBackground,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: current == null
+                        ? const SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Icon(
+                            ready
+                                ? Icons.check_circle_rounded
+                                : Icons.warning_amber_rounded,
+                            color: statusColor,
+                            size: 22,
+                          ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          headline,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w700,
+                            height: 1.25,
+                          ),
+                        ),
+                        if (current != null) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            current.primaryHint,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.85),
+                              fontSize: 13,
+                              height: 1.3,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (current != null) ...[
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    _ReviewMetricPill(
+                      label: current.lightingLabel,
+                      ok: current.lightingOk,
+                    ),
+                    _ReviewMetricPill(
+                      label: current.sharpnessLabel,
+                      ok: current.sharpnessOk,
+                    ),
+                    _ReviewMetricPill(
+                      label: current.framingLabel,
+                      ok: current.framingOk,
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 4,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.38),
+                        ),
+                        minimumSize: const Size(0, 48),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 12,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: saving ? null : onSecondary,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (secondaryIcon != null) ...[
+                            Icon(secondaryIcon, size: 17),
+                            const SizedBox(width: 6),
+                          ],
+                          Flexible(
+                            child: Text(
+                              secondaryLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 5,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: (current == null || ready)
+                            ? LesionCameraPalette.shutterFill
+                            : const Color(0xFFC26A06),
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(0, 48),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 12,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: saving ? null : onConfirm,
+                      icon: saving
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Icon(
+                              (current == null || ready)
+                                  ? Icons.check
+                                  : Icons.warning_amber_rounded,
+                              size: 19,
+                            ),
+                      label: Text(
+                        (current == null || ready)
+                            ? 'Dùng ảnh này'
+                            : 'Vẫn dùng ảnh này',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReviewMetricPill extends StatelessWidget {
+  const _ReviewMetricPill({required this.label, required this.ok});
+
+  final String label;
+  final bool ok;
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = ok
+        ? LesionCameraPalette.readyRing
+        : LesionCameraPalette.warningRing;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: tone.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: tone.withValues(alpha: 0.55)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            ok ? Icons.check_circle : Icons.error_outline,
+            size: 14,
+            color: tone,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],

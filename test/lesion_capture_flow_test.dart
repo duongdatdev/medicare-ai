@@ -87,7 +87,7 @@ void main() {
       await tester.tap(find.text('Open Review'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Đã khớp khung hình · Sẵn sàng chụp'), findsOneWidget);
+      expect(find.text('Ảnh đạt chuẩn · Sẵn sàng phân tích'), findsOneWidget);
       expect(find.text('Đủ sáng'), findsOneWidget);
       expect(find.text('Ảnh nét'), findsOneWidget);
       expect(find.text('Khớp khung'), findsOneWidget);
@@ -138,7 +138,7 @@ void main() {
       await tester.tap(find.text('Open Dark Review'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Chưa khớp khung hình · Hãy điều chỉnh'), findsOneWidget);
+      expect(find.text('Ảnh chưa đạt chuẩn · Nên chỉnh lại'), findsOneWidget);
       expect(find.text('Hơi tối'), findsOneWidget);
       expect(find.text('Vẫn dùng ảnh này'), findsOneWidget);
 
