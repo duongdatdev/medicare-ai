@@ -56,6 +56,8 @@ void main() {
   testWidgets(
     'LesionFrameReviewScreen validates ready lesion and returns 1:1 result',
     (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       LesionImageResult? popped;
       final jpg = _encodeTestLesionJpg(ready: true);
 
@@ -93,6 +95,14 @@ void main() {
       expect(find.text('Khớp khung'), findsOneWidget);
       expect(find.text('Dùng ảnh này'), findsOneWidget);
 
+      // The 240x180 image just fills the frame vertically. A downward
+      // drag must not shrink the saved crop or expose empty space.
+      await tester.timedDrag(
+        find.byType(InteractiveViewer),
+        const Offset(0, 180),
+        const Duration(seconds: 2),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Dùng ảnh này'));
       await tester.pumpAndSettle();
 
@@ -100,7 +110,8 @@ void main() {
       expect(popped!.filename, 'sample.jpg');
       expect(popped!.analysis.isReady, isTrue);
       final outImg = img.decodeImage(popped!.bytes)!;
-      expect(outImg.width, outImg.height);
+      expect(outImg.width, 180);
+      expect(outImg.height, 180);
     },
   );
 

@@ -81,6 +81,8 @@ class _AiReportScreenState extends State<AiReportScreen> {
       _rawGalleryBytes = result.sourceBytes;
       _imageAnalysis = result.analysis;
       _filename = result.filename;
+      _imageResults = [];
+      _symptomResults = [];
       _pdf = null;
       _showGuide = false;
     });

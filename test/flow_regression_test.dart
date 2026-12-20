@@ -6,6 +6,7 @@ import 'package:dacn_app/models/appointment.dart';
 import 'package:dacn_app/screens/admin_diseases_screen.dart';
 import 'package:dacn_app/screens/admin_notifications_screen.dart';
 import 'package:dacn_app/screens/admin_overview.dart';
+import 'package:dacn_app/screens/ai_report_screen.dart';
 import 'package:dacn_app/screens/appointment_detail_screen.dart';
 import 'package:dacn_app/screens/appointments_screen.dart';
 import 'package:dacn_app/screens/complete_appointment_dialog.dart';
@@ -16,9 +17,12 @@ import 'package:dacn_app/screens/payment_screen.dart';
 import 'package:dacn_app/services/api.dart';
 import 'package:dacn_app/services/appointments.dart';
 import 'package:dacn_app/utils/formatters.dart';
+import 'package:dacn_app/utils/lesion_frame_analyzer.dart';
+import 'package:dacn_app/widgets/lesion_check_widgets.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
 
 typedef StubResponse = ResponseBody Function(RequestOptions request);
@@ -57,6 +61,65 @@ void _useAdapter(_StubAdapter adapter) {
 }
 
 void main() {
+  testWidgets('replacing a photo clears both predictions and the PDF', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(600, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    _useAdapter(
+      _StubAdapter((request) {
+        if (request.path == '/ai/report') {
+          return ResponseBody.fromBytes([1], 200);
+        }
+        return _json({
+          'results': [
+            {'disease': 'sample'},
+          ],
+        });
+      }),
+    );
+    const appointment = Appointment(
+      id: 21,
+      time: null,
+      status: 1,
+      address: 'Clinic',
+      name: 'Dr. Tran',
+    );
+    await tester.pumpWidget(
+      const MaterialApp(home: AiReportScreen(appointment: appointment)),
+    );
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    Future<void> selectPhoto(int size) async {
+      final photo = img.Image(width: size, height: size);
+      await tester.tap(find.text('Chụp ảnh'));
+      navigator.pop(
+        LesionImageResult(
+          bytes: Uint8List.fromList(img.encodeJpg(photo)),
+          filename: '$size.jpg',
+          analysis: LesionFrameAnalyzer.analyzeImage(photo),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await selectPhoto(120);
+    await tester.enterText(find.byType(TextField), 'test');
+    await tester.tap(find.text('Phân tích và tạo PDF'));
+    await tester.pumpAndSettle();
+    final sections = [
+      'Kết quả phân tích ảnh',
+      'Phân tích triệu chứng',
+      'Báo cáo PDF đã sẵn sàng',
+    ];
+    for (final title in sections) {
+      expect(find.text(title), findsOneWidget);
+    }
+    await selectPhoto(180);
+    for (final title in sections) {
+      expect(find.text(title), findsNothing);
+    }
+  });
+
   testWidgets('profile loads BHYT and saves validated editable fields', (
     tester,
   ) async {

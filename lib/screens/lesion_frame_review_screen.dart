@@ -83,13 +83,14 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
   LesionFrameAnalysis? _analysis;
   bool _decodeError = false;
   bool _saving = false;
-  bool _initializedTransform = false;
+  double _minScale = 1;
   Size _viewportSize = Size.zero;
   Timer? _debounce;
 
   @override
   void initState() {
     super.initState();
+    _txController.addListener(_constrainToFrame);
     _decodeSource();
   }
 
@@ -108,21 +109,19 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
       return;
     }
     _decoded = decoded;
-    if (!_viewportSize.isEmpty) _ensureInitialTransform(_viewportSize);
+    if (!_viewportSize.isEmpty) _fitImage(_viewportSize);
     _evaluateNow();
   }
 
-  void _ensureInitialTransform(Size viewportSize) {
+  void _fitImage(Size viewportSize, {Rect? previousCrop}) {
     final decoded = _decoded;
     if (decoded == null ||
-        _initializedTransform ||
         viewportSize.isEmpty ||
         viewportSize.width <= 0 ||
         viewportSize.height <= 0) {
       return;
     }
 
-    _initializedTransform = true;
     final frameRect = SquareFrameOverlayPainter.computeFrameRect(
       viewportSize,
       fraction: _frameFraction,
@@ -132,22 +131,82 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
       imageWidth: decoded.width.toDouble(),
       imageHeight: decoded.height.toDouble(),
     );
-    final minRenderedSide = math.min(layout.renderedWidth, layout.renderedHeight);
-    final fillScale = minRenderedSide > 0
-        ? math.max(1.0, frameRect.width / minRenderedSide)
-        : 1.0;
+    final minRenderedSide = math.min(
+      layout.renderedWidth,
+      layout.renderedHeight,
+    );
+    _minScale = frameRect.width / minRenderedSide;
+    final fillScale = previousCrop == null
+        ? math.max(1.0, _minScale)
+        : math.max(
+            _minScale,
+            frameRect.width / (previousCrop.width * layout.renderedWidth),
+          );
+    final center = previousCrop?.center ?? const Offset(0.5, 0.5);
 
     final cx = viewportSize.width / 2;
     final cy = viewportSize.height / 2;
     final matrix = Matrix4.identity()
       ..translateByDouble(cx, cy, 0, 1)
       ..scaleByDouble(fillScale, fillScale, 1, 1)
-      ..translateByDouble(-cx, -cy, 0, 1);
+      ..translateByDouble(
+        -layout.offsetX - center.dx * layout.renderedWidth,
+        -layout.offsetY - center.dy * layout.renderedHeight,
+        0,
+        1,
+      );
 
     _txController.value = matrix;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _evaluateNow();
     });
+  }
+
+  // InteractiveViewer bounds its whole child, including the letterbox.
+  // Keep the actual image over the guide, even during inertial panning.
+  void _constrainToFrame() {
+    final decoded = _decoded;
+    if (decoded == null || _viewportSize.isEmpty) return;
+    final frame = SquareFrameOverlayPainter.computeFrameRect(
+      _viewportSize,
+      fraction: _frameFraction,
+    );
+    final layout = _ImageBoxLayout.compute(
+      viewportSize: _viewportSize,
+      imageWidth: decoded.width.toDouble(),
+      imageHeight: decoded.height.toDouble(),
+    );
+    final matrix = _txController.value;
+    final scale = matrix.entry(0, 0);
+    double limit(
+      double translation,
+      double offset,
+      double length,
+      double start,
+    ) {
+      final upper = start - offset * scale;
+      final travel = math.max(0.0, length * scale - frame.width);
+      return translation.clamp(upper - travel, upper).toDouble();
+    }
+
+    final x = limit(
+      matrix.entry(0, 3),
+      layout.offsetX,
+      layout.renderedWidth,
+      frame.left,
+    );
+    final y = limit(
+      matrix.entry(1, 3),
+      layout.offsetY,
+      layout.renderedHeight,
+      frame.top,
+    );
+    if (x != matrix.entry(0, 3) || y != matrix.entry(1, 3)) {
+      _txController.value = matrix.clone()
+        ..setEntry(0, 3, x)
+        ..setEntry(1, 3, y);
+    }
+    _scheduleEvaluate();
   }
 
   Rect _currentNormalizedCrop() {
@@ -188,9 +247,6 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
     final v2 = ((bottomRight.dy - layout.offsetY) / layout.renderedHeight)
         .clamp(0.0, 1.0);
 
-    if (u2 - u1 < 0.04 || v2 - v1 < 0.04) {
-      return const Rect.fromLTWH(0, 0, 1, 1);
-    }
     return Rect.fromLTRB(u1, v1, u2, v2);
   }
 
@@ -344,18 +400,24 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
                     builder: (context, constraints) {
                       final size = constraints.biggest;
                       if (size != _viewportSize) {
+                        // Hint text may wrap after a pan. Preserve the selected
+                        // image region when the review panel changes height.
+                        final previous = _decoded != null && !_viewportSize.isEmpty
+                            ? _currentNormalizedCrop()
+                            : null;
                         _viewportSize = size;
-                        _ensureInitialTransform(size);
+                        _fitImage(size, previousCrop: previous);
                       }
                       return Stack(
                         fit: StackFit.expand,
                         children: [
                           InteractiveViewer(
                             transformationController: _txController,
-                            minScale: 0.9,
-                            maxScale: 5.0,
-                            boundaryMargin: const EdgeInsets.all(220),
-                            onInteractionUpdate: (_) => _scheduleEvaluate(),
+                            minScale: _minScale,
+                            maxScale: _minScale * 6,
+                            boundaryMargin: const EdgeInsets.all(
+                              double.infinity,
+                            ),
                             onInteractionEnd: (_) => _evaluateNow(),
                             child: SizedBox(
                               width: size.width,
