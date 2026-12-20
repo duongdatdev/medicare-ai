@@ -43,12 +43,22 @@ class _AiReportScreenState extends State<AiReportScreen> {
   }
 
   Future<void> _pickFromGallery() async {
-    final file = await _picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 2048,
-    );
-    if (file == null || !mounted) return;
-    _applyResult(await LesionFrameReviewScreen.reviewPicked(context, file));
+    try {
+      final file = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 2048,
+      );
+      if (file == null || !mounted) return;
+      _applyResult(await LesionFrameReviewScreen.reviewPicked(context, file));
+    } on Exception catch (error) {
+      if (!mounted) return;
+      debugPrint('Gallery picker failed: ${error.runtimeType}');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Không thể mở ảnh. Hãy thử lại hoặc chọn ảnh khác.'),
+        ),
+      );
+    }
   }
 
   Future<void> _reframeGalleryImage() async {

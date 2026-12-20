@@ -102,7 +102,12 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
   }
 
   Future<void> _decodeSource() async {
-    final decoded = await compute(_decodeOriented, widget.imageBytes);
+    img.Image? decoded;
+    try {
+      decoded = await compute(_decodeOriented, widget.imageBytes);
+    } catch (error) {
+      debugPrint('Image decode failed: ${error.runtimeType}');
+    }
     if (!mounted) return;
     if (decoded == null) {
       setState(() => _decodeError = true);
@@ -425,6 +430,16 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
                               child: Image.memory(
                                 widget.imageBytes,
                                 fit: BoxFit.contain,
+                                errorBuilder: (_, _, _) {
+                                  // The platform codec and the analysis
+                                  // decoder can support different formats.
+                                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                                    if (mounted && !_decodeError) {
+                                      setState(() => _decodeError = true);
+                                    }
+                                  });
+                                  return const SizedBox.shrink();
+                                },
                               ),
                             ),
                           ),
@@ -476,7 +491,7 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
               secondaryLabel: widget.retakeLabel,
               saving: _saving,
               onSecondary: _saving ? null : () => Navigator.pop(context),
-              onConfirm: _saving ? null : _confirm,
+              onConfirm: _saving || analysis == null ? null : _confirm,
             ),
         ],
       ),

@@ -27,53 +27,39 @@ class LesionImageResult {
 /// Four concise dermatology-AI photo instructions shown in camera and report UIs.
 class LesionGuideTipsCard extends StatelessWidget {
   const LesionGuideTipsCard({
-    this.darkOverlay = false,
     this.compact = false,
     super.key,
   });
 
-  final bool darkOverlay;
   final bool compact;
 
   static const _tips = <(IconData, String)>[
     (
       Icons.center_focus_strong_outlined,
-      'Đưa vùng tổn thương vào chính giữa khung vuông (chiếm 50–80% khung).',
+      'Đặt vùng da ở giữa, chiếm 50–80% khung hình.',
     ),
     (
       Icons.straighten_outlined,
-      'Đặt camera cách vùng da 10–20 cm, giữ chắc tay 1–2 giây để lấy nét.',
+      'Giữ máy cách da 10–20 cm và chờ 1–2 giây để lấy nét.',
     ),
     (
       Icons.wb_sunny_outlined,
-      'Chụp ở nơi đủ sáng (ánh sáng tự nhiên/đèn trắng), tránh bóng đổ hoặc chói lóa.',
+      'Chụp ở nơi đủ sáng, tránh bóng đổ và ánh sáng chói.',
     ),
     (
       Icons.crop_free_outlined,
-      'Chỉ chụp 1 vùng tổn thương chính, tránh bị tóc, trang sức hoặc quần áo che.',
+      'Chụp từng vùng da riêng, tránh để tóc hoặc quần áo che khuất.',
     ),
   ];
 
   @override
   Widget build(BuildContext context) {
-    final bg = darkOverlay
-        ? Colors.black.withValues(alpha: 0.68)
-        : AppColors.primarySoft.withValues(alpha: 0.72);
-    final border = darkOverlay
-        ? Colors.white.withValues(alpha: 0.22)
-        : AppColors.primary.withValues(alpha: 0.24);
-    final titleColor = darkOverlay ? Colors.white : AppColors.primaryDark;
-    final bodyColor = darkOverlay
-        ? Colors.white.withValues(alpha: 0.92)
-        : AppColors.textPrimary;
-    final iconColor = darkOverlay ? AppColors.primaryLight : AppColors.primary;
-
     return Container(
-      padding: EdgeInsets.all(compact ? 10 : 12),
+      padding: EdgeInsets.all(compact ? 10 : 16),
       decoration: BoxDecoration(
-        color: bg,
+        color: AppColors.primarySoft,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: border),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.16)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -81,32 +67,42 @@ class LesionGuideTipsCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.tips_and_updates_outlined, size: 17, color: iconColor),
-              const SizedBox(width: 6),
-              Text(
-                'Hướng dẫn chụp ảnh chuẩn',
-                style: TextStyle(
-                  color: titleColor,
-                  fontWeight: FontWeight.w700,
-                  fontSize: compact ? 13 : 13.5,
+              const Icon(
+                Icons.tips_and_updates_outlined,
+                size: 20,
+                color: AppColors.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Hướng dẫn chụp ảnh chuẩn',
+                  style: TextStyle(
+                    color: AppColors.primaryDark,
+                    fontWeight: FontWeight.w700,
+                    fontSize: compact ? 13 : 15,
+                  ),
                 ),
               ),
             ],
           ),
-          SizedBox(height: compact ? 6 : 8),
+          SizedBox(height: compact ? 6 : 12),
           for (var i = 0; i < _tips.length; i++) ...[
-            if (i > 0) SizedBox(height: compact ? 4 : 6),
+            if (i > 0) SizedBox(height: compact ? 4 : 10),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(_tips[i].$1, size: 15, color: iconColor),
+                Icon(
+                  _tips[i].$1,
+                  size: compact ? 15 : 18,
+                  color: AppColors.primary,
+                ),
                 const SizedBox(width: 7),
                 Expanded(
                   child: Text(
                     _tips[i].$2,
                     style: TextStyle(
-                      color: bodyColor,
-                      fontSize: compact ? 11.8 : 12.5,
+                      color: AppColors.textSecondary,
+                      fontSize: compact ? 11.8 : 13.5,
                       height: 1.35,
                     ),
                   ),

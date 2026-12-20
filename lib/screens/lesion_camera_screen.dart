@@ -63,6 +63,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
   bool _openingExternalPicker = false;
   int _initGeneration = 0;
   String? _errorMessage;
+  bool _permissionDenied = false;
 
   bool _flashOn = false;
   bool _capturing = false;
@@ -197,6 +198,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     if (mounted) {
       setState(() {
         _initializing = true;
+        _permissionDenied = false;
         _errorMessage = null;
         _resetLiveGuidance();
       });
@@ -285,8 +287,9 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       setState(() {
         _initializing = false;
         _guidanceTracker.markStreamUnavailable();
+        _permissionDenied = denied;
         _errorMessage = denied
-            ? 'Ứng dụng chưa được cấp quyền Camera. Vui lòng cấp quyền trong Cài đặt hoặc dùng ảnh từ Thư viện.'
+            ? 'Chọn ảnh có sẵn hoặc vào Cài đặt để bật quyền camera cho Clinic, rồi thử lại.'
             : 'Không thể khởi động camera trực tiếp trên thiết bị này. Bạn có thể dùng Camera hệ thống hoặc chọn ảnh từ Thư viện.';
       });
     } catch (e) {
@@ -607,37 +610,48 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     );
   }
 
-  Future<void> _openGallery() async {
-    if (_openingExternalPicker) return;
+  Future<void> _openGallery() => _pickImage(ImageSource.gallery);
+
+  Future<void> _pickImage(ImageSource source) async {
+    if (_openingExternalPicker || _capturing) return;
     _openingExternalPicker = true;
-    await _stopStream();
-    if (mounted) {
-      setState(() => _resetLiveGuidance());
-    }
-
+    final camera = source == ImageSource.camera;
     try {
-      final picker = widget.imagePicker ?? _defaultPickImage;
-      final picked = await picker(ImageSource.gallery);
+      await _stopStream();
       if (!mounted) return;
-      if (picked == null) {
-        await _resumePreviewAfterPicker();
-        return;
+      setState(() => _resetLiveGuidance());
+      final picker = widget.imagePicker ?? _defaultPickImage;
+      final picked = await picker(source);
+      if (!mounted) return;
+      if (picked != null) {
+        final reviewed = await LesionFrameReviewScreen.reviewPicked(
+          context,
+          picked,
+          title: camera ? 'Kiểm tra khung hình ảnh chụp' : null,
+          retakeLabel: camera ? 'Chụp lại' : null,
+        );
+        if (!mounted) return;
+        if (reviewed != null) {
+          Navigator.pop(context, reviewed);
+          return;
+        }
       }
-
-      final reviewed = await LesionFrameReviewScreen.reviewPicked(
-        context,
-        picked,
+    } on Exception catch (error) {
+      if (!mounted) return;
+      debugPrint('Camera picker failed: ${error.runtimeType}');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            camera
+                ? 'Không thể mở camera hệ thống. Hãy chọn ảnh từ thư viện.'
+                : 'Không thể mở ảnh. Hãy thử lại hoặc chọn ảnh khác.',
+          ),
+        ),
       );
-      if (reviewed != null && mounted) {
-        Navigator.pop(context, reviewed);
-        return;
-      }
-      if (mounted) {
-        await _resumePreviewAfterPicker();
-      }
     } finally {
       _openingExternalPicker = false;
     }
+    if (mounted) await _resumePreviewAfterPicker();
   }
 
   Future<void> _resumePreviewAfterPicker() async {
@@ -668,27 +682,6 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     );
   }
 
-  Future<void> _openFallbackSystemCamera() async {
-    if (_openingExternalPicker) return;
-    _openingExternalPicker = true;
-    try {
-      final picker = widget.imagePicker ?? _defaultPickImage;
-      final picked = await picker(ImageSource.camera);
-      if (picked == null || !mounted) return;
-      final reviewed = await LesionFrameReviewScreen.reviewPicked(
-        context,
-        picked,
-        title: 'Kiểm tra khung hình ảnh chụp',
-        retakeLabel: 'Chụp lại',
-      );
-      if (reviewed != null && mounted) {
-        Navigator.pop(context, reviewed);
-      }
-    } finally {
-      _openingExternalPicker = false;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     if (_capturedBytes != null) {
@@ -701,19 +694,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     _topSafeInset = MediaQuery.paddingOf(context).top;
     final activeGuidance = widget.simulatedGuidance ?? _guidanceTracker.state;
 
-    if (_errorMessage != null) {
-      return Scaffold(
-        backgroundColor: Colors.black,
-        body: SafeArea(
-          child: Column(
-            children: [
-              _buildFallbackHeader(context),
-              Expanded(child: _buildFallbackView(context)),
-            ],
-          ),
-        ),
-      );
-    }
+    if (_errorMessage != null) return _buildFallbackView(context);
 
     final cameraReady =
         _controller != null && _controller!.value.isInitialized && !_initializing;
@@ -899,38 +880,6 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     );
   }
 
-  Widget _buildFallbackHeader(BuildContext context) {
-    return SizedBox(
-      height: _topBarContentHeight,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Row(
-          children: [
-            IconButton(
-              key: const Key('lesion_camera_close_btn'),
-              tooltip: 'Đóng',
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              onPressed: () => Navigator.pop(context),
-              icon: const Icon(Icons.close, color: Colors.white, size: 26),
-            ),
-            const Expanded(
-              child: Text(
-                'Chụp vùng da',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 17.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            const SizedBox(width: 48),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildCameraViewport(Size viewportSize) {
     if (widget.previewOverride != null) {
       return widget.previewOverride!;
@@ -965,67 +914,94 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     );
   }
 
-  Widget _buildFallbackView(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.all(20),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: const Color(0xFF1E293B),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white24),
-          ),
-          child: Column(
-            children: [
-              const Icon(
-                Icons.no_photography_outlined,
-                color: AppColors.warningFg,
-                size: 40,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                _errorMessage!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
+  Widget _buildFallbackView(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      leading: IconButton(
+        key: const Key('lesion_camera_close_btn'),
+        tooltip: 'Đóng',
+        onPressed: () => Navigator.pop(context),
+        icon: const Icon(Icons.close_rounded),
+      ),
+      title: const Text('Chụp vùng da'),
+    ),
+    body: SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 24, 18, 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        CircleAvatar(
+                          radius: 32,
+                          backgroundColor: AppColors.primarySoft,
+                          foregroundColor: AppColors.primary,
+                          child: Icon(
+                            _permissionDenied
+                                ? Icons.lock_outline_rounded
+                                : Icons.no_photography_outlined,
+                            size: 32,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          _permissionDenied
+                              ? 'Cần quyền truy cập camera'
+                              : 'Camera chưa sẵn sàng',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _errorMessage!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            height: 1.45,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        FilledButton.icon(
+                          onPressed: _openGallery,
+                          icon: const Icon(Icons.photo_library_outlined),
+                          label: const Text('Chọn từ Thư viện'),
+                        ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: _initCamera,
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Thử lại camera'),
+                        ),
+                        const SizedBox(height: 4),
+                        TextButton.icon(
+                          onPressed: () => _pickImage(ImageSource.camera),
+                          icon: const Icon(Icons.camera_alt_outlined),
+                          label: const Text('Mở camera hệ thống'),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: _openFallbackSystemCamera,
-                icon: const Icon(Icons.camera_alt_outlined),
-                label: const Text('Mở camera hệ thống'),
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: const BorderSide(color: Colors.white30),
-                ),
-                onPressed: _openGallery,
-                icon: const Icon(Icons.photo_library_outlined),
-                label: const Text('Chọn từ Thư viện'),
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: const BorderSide(color: Colors.white30),
-                ),
-                onPressed: _initCamera,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Thử khởi động lại camera'),
-              ),
-            ],
+                const SizedBox(height: 16),
+                const LesionGuideTipsCard(),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 16),
-        const LesionGuideTipsCard(darkOverlay: true),
-      ],
+      ),
     ),
   );
 

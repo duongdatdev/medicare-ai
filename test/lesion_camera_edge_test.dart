@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:dacn_app/screens/lesion_camera_screen.dart';
 import 'package:dacn_app/screens/lesion_frame_review_screen.dart';
+import 'package:dacn_app/theme/app_theme.dart';
 import 'package:dacn_app/utils/lesion_frame_analyzer.dart';
 import 'package:dacn_app/widgets/lesion_camera_widgets.dart';
 import 'package:flutter/material.dart';
@@ -12,6 +13,93 @@ import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 
 void main() {
+  testWidgets('fallback actions stay reachable with large text and rotation', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final size in [
+      const Size(320, 568),
+      const Size(740, 360),
+      const Size(900, 1180),
+    ]) {
+      await tester.binding.setSurfaceSize(size);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: size,
+              textScaler: const TextScaler.linear(1.5),
+            ),
+            child: LesionCameraScreen(
+              camerasLoader: () async =>
+                  throw CameraException('CameraAccessDenied', 'denied'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final label in [
+        'Chọn từ Thư viện',
+        'Thử lại camera',
+        'Mở camera hệ thống',
+      ]) {
+        final action = find.text(label);
+        await tester.ensureVisible(action);
+        await tester.pumpAndSettle();
+        expect(action.hitTestable(), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('picker failure allows retry without leaving the camera', (
+    tester,
+  ) async {
+    var attempts = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LesionCameraScreen(
+          previewOverride: const ColoredBox(color: Colors.black),
+          imagePicker: (_) async {
+            if (++attempts == 1) throw Exception('picker unavailable');
+            return null;
+          },
+        ),
+      ),
+    );
+    final gallery = find.byKey(const Key('lesion_camera_gallery_btn'));
+    await tester.tap(gallery);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Không thể mở ảnh'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(gallery);
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('invalid gallery data shows a recoverable error', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LesionFrameReviewScreen(
+          imageBytes: Uint8List.fromList([1, 2, 3]),
+          filename: 'bad.jpg',
+        ),
+      ),
+    );
+    final message = find.text('Không đọc được tệp ảnh đã chọn.');
+    for (var i = 0; i < 100 && message.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    expect(message, findsOneWidget);
+    expect(find.byType(LesionReviewBottomPanel), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('permission dialog does not restart a pending camera request', (
     tester,
   ) async {
@@ -34,8 +122,8 @@ void main() {
     pending.completeError(CameraException('CameraAccessDenied', 'denied'));
     await tester.pumpAndSettle();
     expect(requests, 1);
-    expect(find.textContaining('chưa được cấp quyền'), findsOneWidget);
-    expect(find.text('Thử khởi động lại camera'), findsOneWidget);
+    expect(find.text('Cần quyền truy cập camera'), findsOneWidget);
+    expect(find.text('Thử lại camera'), findsOneWidget);
   });
 
   test('warm furniture around a patterned screen is not a ready subject', () {
@@ -78,10 +166,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('chưa được cấp quyền'), findsOneWidget);
+    expect(find.text('Cần quyền truy cập camera'), findsOneWidget);
     expect(find.text('Mở camera hệ thống'), findsOneWidget);
     expect(find.text('Chọn từ Thư viện'), findsOneWidget);
-    final retry = find.text('Thử khởi động lại camera');
+    final retry = find.text('Thử lại camera');
     await tester.ensureVisible(retry);
     await tester.tap(retry);
     await tester.pumpAndSettle();
