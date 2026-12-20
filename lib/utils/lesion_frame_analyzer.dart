@@ -6,6 +6,7 @@ import 'package:image/image.dart' as img;
 
 import 'lesion_guide_geometry.dart';
 import 'skin_classifier.dart';
+import 'skin_locator.dart';
 
 enum LightingState { ok, tooDark, tooBright }
 
@@ -35,6 +36,7 @@ class LesionFrameAnalysis {
     required this.lumaStdDev,
     required this.centroidOffset,
     this.nudge,
+    this.skinRegion,
   });
 
   final LightingState lighting;
@@ -45,6 +47,7 @@ class LesionFrameAnalysis {
   final double lumaStdDev;
   final double centroidOffset;
   final CameraNudge? nudge;
+  final SkinRegion? skinRegion;
 
   bool get lightingOk => lighting == LightingState.ok;
   bool get sharpnessOk => sharpness == SharpnessState.ok;
@@ -111,6 +114,7 @@ class LesionFrameAnalysis {
 }
 
 typedef FrameChroma = ({
+  SkinTileGrid? tiles,
   double ratio,
   double centralRatio,
   double cbStd,
@@ -122,7 +126,9 @@ typedef FrameChroma = ({
 // chroma bounds. Only allow the wider range when both channels have low
 // dispersion, not when a mixture of saturated colors happens to look warm.
 class _ChromaSamples {
-  _ChromaSamples(this.size);
+  _ChromaSamples(this.size)
+    : tiles = size == SkinTileGrid.size ? SkinTileGrid() : null;
+  final SkinTileGrid? tiles;
   int count = 0, typical = 0, extended = 0;
   final int size;
   int _central = 0, _sum2 = 0;
@@ -135,6 +141,7 @@ class _ChromaSamples {
   }
 
   void add(int index, int cb, int cr) {
+    tiles?.add(index, cb, cr);
     count++;
     // Keep full-guide coverage, but measure color variation in the central
     // 70% of the diameter so background at the rim does not dominate it.
@@ -165,7 +172,14 @@ class _ChromaSamples {
 
   FrameChroma get features {
     if (_central == 0) {
-      return (ratio: 0, centralRatio: 0, cbStd: 0, crStd: 0, sumStd: 0);
+      return (
+        tiles: null,
+        ratio: 0,
+        centralRatio: 0,
+        cbStd: 0,
+        crStd: 0,
+        sumStd: 0,
+      );
     }
     double variance(int sum, int squares) =>
         math.max(0.0, squares / _central - math.pow(sum / _central, 2));
@@ -176,6 +190,7 @@ class _ChromaSamples {
     final consistency = ((81 - math.max(cb, cr)) / 56).clamp(0.0, 1.0);
     final warmth = ((_cr / _central - 128) / 2).clamp(0.0, 1.0);
     return (
+      tiles: tiles,
       ratio: (typical + extended * consistency * warmth) / count,
       centralRatio:
           (_centralTypical + _centralExtended * consistency * warmth) /
@@ -504,10 +519,32 @@ abstract final class LesionFrameAnalyzer {
     // Edge clutter alone (hair, clothing) is weak evidence of misalignment.
     final edgeDominant =
         outerEdgeMean > centerEdgeMean * 1.65 && outerEdgeMean > 10;
-    if (unlikelySkin ||
-        (stdDev > 55 && (halfDifference > 60 || stdDev > 65)) ||
-        _hasGridPattern(luma, size, circularMask) ||
+    final region = size == SkinTileGrid.size
+        ? chroma?.tiles?.locate(luma)
+        : null;
+    // Never override exposure, blur, grid or flat-frame checks. Local evidence
+    // can compensate for background in an otherwise well-covered guide.
+    final centeredSkin =
+        region != null &&
+        region.coverage >= .45 &&
+        region.coreCoverage >= .75 &&
+        region.center.distance < .22 &&
+        chroma!.ratio >= minSkinPixelRatio &&
+        chroma.centralRatio >= .70;
+    // A small island can be normal skin beside the intended spot. Use it
+    // to recover a direction when the global check cannot locate skin,
+    // without rejecting a frame already supported by the whole-frame MLP.
+    final displacedSkin =
+        region != null &&
+        region.center.distance > maxCentroidOffset &&
+        region.coreCoverage < .5;
+    if (_hasGridPattern(luma, size, circularMask) ||
         (stdDev < minSubjectStdDev && centerEdgeMean < 3.0)) {
+      framing = FramingState.noSubject;
+    } else if (unlikelySkin && displacedSkin) {
+      framing = FramingState.offCenter;
+    } else if ((unlikelySkin && !centeredSkin) ||
+        (stdDev > 55 && (halfDifference > 60 || stdDev > 65))) {
       framing = FramingState.noSubject;
     } else if (centroidOffset > maxCentroidOffset ||
         (lowCoreSalience &&
@@ -519,18 +556,23 @@ abstract final class LesionFrameAnalyzer {
     }
 
     CameraNudge? nudge;
-    // The salience centroid is only a directional hint. Near diagonals
-    // keep the general centering cue instead of oscillating between axes.
-    if (framing == FramingState.offCenter &&
-        centroidOffset > maxCentroidOffset / 2) {
-      if (weightedX.abs() > 1.25 * weightedY.abs()) {
-        nudge = weightedX < 0 ? CameraNudge.left : CameraNudge.right;
-      } else if (weightedY.abs() > 1.25 * weightedX.abs()) {
-        nudge = weightedY < 0 ? CameraNudge.up : CameraNudge.down;
+    // Prefer the localized skin patch over background contrast. When skin
+    // fills the guide, keep salience for a spot displaced within that skin.
+    if (framing == FramingState.offCenter) {
+      final offset = displacedSkin
+          ? region.center
+          : Offset(weightedX, weightedY) / weightSum;
+      if (offset.distance > maxCentroidOffset / 2) {
+        if (offset.dx.abs() > 1.25 * offset.dy.abs()) {
+          nudge = offset.dx < 0 ? CameraNudge.left : CameraNudge.right;
+        } else if (offset.dy.abs() > 1.25 * offset.dx.abs()) {
+          nudge = offset.dy < 0 ? CameraNudge.up : CameraNudge.down;
+        }
       }
     }
     return LesionFrameAnalysis(
       nudge: nudge,
+      skinRegion: region,
       lighting: lighting,
       sharpness: sharpness,
       framing: framing,

@@ -123,7 +123,14 @@ void main() {
     expect(plain.framing, FramingState.ok);
     final mixed = LesionFrameAnalyzer.analyzeLumaGrid(
       grid,
-      chroma: (ratio: .93, centralRatio: .93, cbStd: 18, crStd: 17, sumStd: 14),
+      chroma: (
+        tiles: null,
+        ratio: .93,
+        centralRatio: .93,
+        cbStd: 18,
+        crStd: 17,
+        sumStd: 14,
+      ),
     );
     expect(mixed.framing, FramingState.noSubject);
     expect(mixed.isReady, isFalse);

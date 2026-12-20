@@ -112,3 +112,71 @@ remain common on SCIN. The counts measure acceptance, not classification
 accuracy or fairness. Users can still override warnings. The BGRA and YUV
 simulations disagreed on 3/900 full statuses before and after. Re-encoding
 at JPEG quality 25 changed 26/900 statuses before and 28/900 after.
+
+## Offline skin localization vs 573c453
+
+The same upright 96×96 luma and chroma samples feed a second 6 → 8 → 1 MLP
+on a 12×12 grid. Each 8×8 tile contributes Cb/Cr means and standard deviations
+of Cb, Cr, Cb + Cr and luma. The network has no position input. The largest
+four-connected component needs six tiles and twice the area of the runner-up.
+The result contains its center, guide coverage and coverage of the inner
+four-by-four cells. Missing color samples and masked corners contribute no
+evidence. Both networks run in Dart with bundled weights.
+
+The rear camera reuses the two-sample direction stabilizer. Displaced skin
+can provide a direction when the global check finds no subject. A centered
+region can recover a frame with weak global texture evidence, subject to the
+coverage and quality checks. Salience remains available for a spot within
+a broad skin region. The model cannot identify which lesion the user intends
+to photograph. No crop or automatic shutter action is triggered.
+
+### Reproduction
+
+    python tool/camera/train.py PATH_TO_TRAIN_FOLDER --tiles
+    dart format lib/utils/tile_weights.g.dart
+    flutter test --no-pub test/skin_locator_test.dart
+
+The same training manifest and image-level split as above are used. Central
+tiles inherit the source label, so supervision is approximate. The threshold
+is the 95th percentile of validation control tile scores, floored at zero.
+The tile model accepted 8,619/11,520 positive-source tiles and 576/11,520
+control tiles. These counts do not measure segmentation accuracy.
+
+### Paired runs on the default square crop
+
+| Set | Skin ready before → after | Controls ready before → after |
+|---|---:|---:|
+| Previous 900, used during development | 459 → 476 of 620 | 3 → 3 of 280 |
+| Independent 180 | 61 → 64 of 120 | 0 → 0 of 60 |
+
+The new set contained 20 SCIN close-ups per estimated US Monk level 1–6
+and 60 COCO controls. No levels 7–10 were tested in the new set. SHA-256,
+filenames and dHash distance ≤ 6 were checked against the previous samples
+and training pool. Skin warnings are not necessarily errors. Some controls
+also changed from no subject to off-center, which can cause misleading cues.
+
+Capture and gallery produced identical bytes and readiness for all 1,080
+images on both builds. The simulated BGRA vs YUV ready disagreements rose
+from 3 to 7 and full-status differences from 3 to 18. Rotations preserved
+status. Strong JPEG compression changed 70 statuses vs 34 previously.
+All artificial dark, bright and strong blur variants triggered warnings.
+Physical-device latency, camera color calibration and live movement remain
+unverified.
+
+### Spatial checks
+
+- 120 new SCIN center patches composited in memory on 60 new COCO
+  backgrounds at five positions produced 600 controlled frames. For the 480
+  displaced placements the old guide gave no direction. The new guide gave
+  206 correct, 7 wrong and 267 absent direction cues on individual frames.
+  One of 120 centered placements triggered a direction. These tests use
+  known placement centers and do not establish real-world precision.
+- On 78 [Pratheepan](https://www.cs-chan.com/downloads_skin_dataset.html)
+  photos with reference masks (Tan et al., IEEE T-II, 2012), the model
+  returned a dominant region on 22. For these 22, mean distance to the
+  centroid of all annotated skin was 24.85% of the crop width vs 9.53%
+  for the original salience centroid. All mask centroids were within the
+  center tolerance, yet 12 photos prompted a direction vs zero previously.
+  Group and portrait scenes are a limitation. The overall mask centroid
+  can also differ from the center of one connected region. This dataset
+  was used only for evaluation. No reference images are distributed.
