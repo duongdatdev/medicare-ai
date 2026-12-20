@@ -111,6 +111,15 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (widget.previewOverride != null || widget.initialError != null) return;
 
+    // The permission dialog makes Android inactive. Keep the pending
+    // initialization alive so a denial can reach the fallback UI.
+    // A real background transition still goes through paused.
+    if (state == AppLifecycleState.inactive &&
+        _initInProgress &&
+        _controller == null) {
+      return;
+    }
+
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
       // Release the camera even while a picker/review route is on top;

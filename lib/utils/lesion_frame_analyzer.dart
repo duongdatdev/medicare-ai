@@ -125,6 +125,39 @@ abstract final class LesionFrameAnalyzer {
     return cr >= 131 && cr <= 188 && cb >= 72 && cb <= 130;
   }
 
+  // Warm furniture can satisfy the color check around a high-contrast
+  // display. Look for repeated light/dark reversals on both axes, unlike
+  // the two edges of a single spot. Scan only inside the guide.
+  static bool _hasGridPattern(Uint8List luma, int size, bool circularMask) {
+    final half = (size - 1) / 2;
+    final minLines = (size * 0.12).ceil();
+    bool repeatedAcrossLines(int stride, int lineStep) {
+      var patternedLines = 0;
+      for (var line = 0; line < size; line++) {
+        final offset = line - half;
+        final start = circularMask
+            ? (half - math.sqrt(half * half - offset * offset)).ceil()
+            : 0;
+        var direction = 0;
+        var reversals = 0;
+        for (var p = start + 1; p < size - start; p++) {
+          final index = line * lineStep + p * stride;
+          final delta = luma[index] - luma[index - stride];
+          if (delta.abs() < 42) continue;
+          if (direction * delta < 0 && ++reversals >= 5) {
+            patternedLines++;
+            break;
+          }
+          direction = delta.sign;
+        }
+        if (patternedLines >= minLines) return true;
+      }
+      return false;
+    }
+
+    return repeatedAcrossLines(1, size) && repeatedAcrossLines(size, 1);
+  }
+
   /// Analyzes a square [gridSize]x[gridSize] grayscale luma grid (`0..255`).
   ///
   /// When [circularMask] is `true`, pixels outside the inscribed circle are
@@ -328,6 +361,7 @@ abstract final class LesionFrameAnalyzer {
 
     final FramingState framing;
     if ((skinRatio != null && skinRatio < minSkinPixelRatio) ||
+        _hasGridPattern(luma, size, circularMask) ||
         (stdDev < minSubjectStdDev && centerEdgeMean < 3.0)) {
       framing = FramingState.noSubject;
     } else if (centroidOffset > maxCentroidOffset ||
