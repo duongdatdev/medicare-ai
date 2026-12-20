@@ -123,6 +123,15 @@ class LesionGuidanceTracker {
   final int requiredReadyFrames;
   LesionCaptureGuidance _state = LesionCaptureGuidance.initializing;
   int _consecutiveReady = 0;
+  CameraNudge? _previousNudge;
+  CameraNudge? _nudge;
+  CameraNudge? get nudge => _nudge;
+
+  void _trackNudge(CameraNudge? next) {
+    // Require two matching samples and withdraw stale directions immediately.
+    _nudge = next == _previousNudge ? next : null;
+    _previousNudge = next;
+  }
 
   LesionCaptureGuidance get state => _state;
   int get consecutiveReady => _consecutiveReady;
@@ -135,6 +144,12 @@ class LesionGuidanceTracker {
     final raw = mapAnalysisToRawGuidance(
       analysis,
       subjectTooSmall: subjectTooSmall,
+    );
+    _trackNudge(
+      raw == LesionCaptureGuidance.alignCenter &&
+              analysis.framing == FramingState.offCenter
+          ? analysis.nudge
+          : null,
     );
     if (raw == LesionCaptureGuidance.ready) {
       _consecutiveReady++;
@@ -149,12 +164,14 @@ class LesionGuidanceTracker {
   }
 
   LesionCaptureGuidance markInitializing() {
+    _trackNudge(null);
     _consecutiveReady = 0;
     _state = LesionCaptureGuidance.initializing;
     return _state;
   }
 
   LesionCaptureGuidance markStreamUnavailable() {
+    _trackNudge(null);
     _consecutiveReady = 0;
     _state = LesionCaptureGuidance.streamUnavailable;
     return _state;

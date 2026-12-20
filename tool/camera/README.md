@@ -68,3 +68,47 @@ All 480 artificially darkened, brightened and strongly blurred samples were
 flagged in each respective test. Rotation preserved status on every sample.
 Re-encoding at JPEG quality 25 changed the full status on 6/480 samples
 after the change, versus 14/480 before.
+
+## Coverage adjustment and live guidance vs 19a2365
+
+The weights are unchanged. Inference now uses the fraction of warm pixels
+inside the central 70% of the diameter as well as across the full guide.
+When central coverage is high, detail at the rim has less influence.
+An adjustment to the logit penalizes sparse coverage below 70% weighted
+support and rewards consistent coverage above 80%. The full guide must
+still meet its original 55% minimum. No tone label is supplied to the app.
+
+Rear-camera guidance uses the dominant axis of the salience centroid in
+upright display coordinates. Two consecutive matching samples are required
+before showing a direction. Diagonals, missing subjects and lighting warnings
+retain general guidance. Ready still requires three consecutive samples.
+The centroid measures contrast and may follow shadows or clutter.
+
+The paired runs used the same unmodified files and default centered square
+on both builds. The original 480 and first SCIN set informed tuning. The
+last 180 images were held out from tuning. All runs used the exported JPEG.
+
+| Cohort | Skin ready before | Skin ready after | Controls ready before | Controls ready after |
+|---|---:|---:|---:|---:|
+| Previous 480 | 298/320 | 303/320 | 3/160 | 2/160 |
+| SCIN development + COCO | 97/180 | 100/180 | 0/60 | 0/60 |
+| SCIN held out + COCO | 54/120 | 56/120 | 2/60 | 1/60 |
+
+[SCIN](https://github.com/google-research-datasets/scin) sampling used one
+CLOSE_UP per case, first clinician rating DEFAULT_YES_IMAGE_QUALITY_SUFFICIENT
+and US estimated Monk tone. The clinician rating covers the case, not
+necessarily the chosen image or crop. The two new cohorts used disjoint
+files, SHA-256 and dHash filtering against prior images and training data.
+Each new cohort includes COCO controls without person annotations.
+
+| Estimated tone | Development before → after | Held out before → after |
+|---|---:|---:|
+| 1–3 | 33 → 34 of 60 | 23 → 23 of 40 |
+| 4–6 | 31 → 31 of 60 | 13 → 15 of 40 |
+| 7–10 | 33 → 35 of 60 | 18 → 18 of 40 (7 only) |
+
+The held-out sample is small and does not cover tones 8–10. Skin warnings
+remain common on SCIN. The counts measure acceptance, not classification
+accuracy or fairness. Users can still override warnings. The BGRA and YUV
+simulations disagreed on 3/900 full statuses before and after. Re-encoding
+at JPEG quality 25 changed 26/900 statuses before and 28/900 after.

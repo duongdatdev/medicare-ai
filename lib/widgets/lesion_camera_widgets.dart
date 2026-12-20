@@ -579,10 +579,12 @@ class LesionCameraBottomPanel extends StatelessWidget {
     required this.onOpenGallery,
     required this.onOpenHelp,
     this.includeTopCorners = false,
+    this.nudge,
     super.key,
   });
 
   final LesionCaptureGuidance guidance;
+  final CameraNudge? nudge;
   final bool capturing;
   final bool captureEnabled;
   final VoidCallback? onCapture;
@@ -637,7 +639,9 @@ class LesionCameraBottomPanel extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            descriptor.title,
+                            guidance == LesionCaptureGuidance.alignCenter
+                                ? nudge?.label ?? descriptor.title
+                                : descriptor.title,
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 18.5,

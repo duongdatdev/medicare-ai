@@ -42,6 +42,7 @@ Uint8List _encodeSampleLesionJpg() {
 Widget _wrapPanel({
   required LesionCaptureGuidance guidance,
   required double textScale,
+  CameraNudge? nudge,
   VoidCallback? onCapture,
   VoidCallback? onOpenGallery,
   VoidCallback? onOpenHelp,
@@ -72,6 +73,7 @@ Widget _wrapPanel({
               ),
             ),
             LesionCameraBottomPanel(
+              nudge: nudge,
               guidance: guidance,
               capturing: false,
               captureEnabled: true,
@@ -88,6 +90,28 @@ Widget _wrapPanel({
 }
 
 void main() {
+  testWidgets('direction is shown only while aligning the live preview', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrapPanel(
+        guidance: LesionCaptureGuidance.alignCenter,
+        nudge: CameraNudge.left,
+        textScale: 1.3,
+      ),
+    );
+    expect(find.text('Dịch máy sang trái'), findsOneWidget);
+    await tester.pumpWidget(
+      _wrapPanel(
+        guidance: LesionCaptureGuidance.tooDark,
+        nudge: CameraNudge.left,
+        textScale: 1.3,
+      ),
+    );
+    expect(find.text('Dịch máy sang trái'), findsNothing);
+    expect(find.text('Tìm nơi sáng hơn'), findsOneWidget);
+  });
+
   test('all 8 guidance states match the exact specification strings', () {
     const expected = <LesionCaptureGuidance, (String, String)>{
       LesionCaptureGuidance.initializing: (

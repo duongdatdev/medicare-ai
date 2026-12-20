@@ -13,6 +13,17 @@ enum SharpnessState { ok, blurry }
 
 enum FramingState { ok, noSubject, offCenter }
 
+/// Movement of the rear camera in upright preview coordinates.
+enum CameraNudge {
+  left('Dịch máy sang trái'),
+  right('Dịch máy sang phải'),
+  up('Dịch máy lên trên'),
+  down('Dịch máy xuống dưới');
+
+  const CameraNudge(this.label);
+  final String label;
+}
+
 /// Quality and frame-alignment assessment for a 1:1 skin lesion capture.
 class LesionFrameAnalysis {
   const LesionFrameAnalysis({
@@ -23,6 +34,7 @@ class LesionFrameAnalysis {
     required this.sharpnessScore,
     required this.lumaStdDev,
     required this.centroidOffset,
+    this.nudge,
   });
 
   final LightingState lighting;
@@ -32,6 +44,7 @@ class LesionFrameAnalysis {
   final double sharpnessScore;
   final double lumaStdDev;
   final double centroidOffset;
+  final CameraNudge? nudge;
 
   bool get lightingOk => lighting == LightingState.ok;
   bool get sharpnessOk => sharpness == SharpnessState.ok;
@@ -99,6 +112,7 @@ class LesionFrameAnalysis {
 
 typedef FrameChroma = ({
   double ratio,
+  double centralRatio,
   double cbStd,
   double crStd,
   double sumStd,
@@ -112,6 +126,7 @@ class _ChromaSamples {
   int count = 0, typical = 0, extended = 0;
   final int size;
   int _central = 0, _sum2 = 0;
+  int _centralTypical = 0, _centralExtended = 0;
   int _cb = 0, _cr = 0, _cb2 = 0, _cr2 = 0;
 
   void addRgb(int index, int r, int g, int b) {
@@ -126,7 +141,8 @@ class _ChromaSamples {
     final half = (size - 1) / 2;
     final dx = index % size - half;
     final dy = index ~/ size - half;
-    if (dx * dx + dy * dy <= .49 * half * half) {
+    final central = dx * dx + dy * dy <= .49 * half * half;
+    if (central) {
       _central++;
       _sum2 += (cb + cr) * (cb + cr);
       _cb += cb;
@@ -136,17 +152,21 @@ class _ChromaSamples {
     }
     if (LesionFrameAnalyzer._warmChroma(cb, cr)) {
       typical++;
+      if (central) _centralTypical++;
     } else if (cb >= 84 &&
         cb <= 133 &&
         cr >= 129 &&
         cr <= 183 &&
         cr - cb >= 4) {
       extended++;
+      if (central) _centralExtended++;
     }
   }
 
   FrameChroma get features {
-    if (_central == 0) return (ratio: 0, cbStd: 0, crStd: 0, sumStd: 0);
+    if (_central == 0) {
+      return (ratio: 0, centralRatio: 0, cbStd: 0, crStd: 0, sumStd: 0);
+    }
     double variance(int sum, int squares) =>
         math.max(0.0, squares / _central - math.pow(sum / _central, 2));
     final cb = variance(_cb, _cb2);
@@ -157,6 +177,9 @@ class _ChromaSamples {
     final warmth = ((_cr / _central - 128) / 2).clamp(0.0, 1.0);
     return (
       ratio: (typical + extended * consistency * warmth) / count,
+      centralRatio:
+          (_centralTypical + _centralExtended * consistency * warmth) /
+          _central,
       cbStd: math.sqrt(cb),
       crStd: math.sqrt(cr),
       sumStd: math.sqrt(variance(_cb + _cr, _sum2)),
@@ -462,6 +485,9 @@ abstract final class LesionFrameAnalyzer {
         chroma != null &&
         (chroma.ratio < minSkinPixelRatio ||
             !SkinClassifier.accepts(
+              coverage: chroma.ratio,
+              centralCoverage: chroma.centralRatio,
+              frameContrast: stdDev,
               cbStd: chroma.cbStd,
               crStd: chroma.crStd,
               sumStd: chroma.sumStd,
@@ -492,7 +518,19 @@ abstract final class LesionFrameAnalyzer {
       framing = FramingState.ok;
     }
 
+    CameraNudge? nudge;
+    // The salience centroid is only a directional hint. Near diagonals
+    // keep the general centering cue instead of oscillating between axes.
+    if (framing == FramingState.offCenter &&
+        centroidOffset > maxCentroidOffset / 2) {
+      if (weightedX.abs() > 1.25 * weightedY.abs()) {
+        nudge = weightedX < 0 ? CameraNudge.left : CameraNudge.right;
+      } else if (weightedY.abs() > 1.25 * weightedX.abs()) {
+        nudge = weightedY < 0 ? CameraNudge.up : CameraNudge.down;
+      }
+    }
     return LesionFrameAnalysis(
+      nudge: nudge,
       lighting: lighting,
       sharpness: sharpness,
       framing: framing,

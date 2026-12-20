@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' show Size;
+import 'dart:ui' show Rect, Size;
 
 import 'package:dacn_app/utils/lesion_frame_analyzer.dart';
 import 'package:dacn_app/utils/lesion_guidance.dart';
@@ -39,6 +39,78 @@ Uint8List _makeSyntheticGrid(int Function(int x, int y) pixelAt) {
 }
 
 void main() {
+  group('live rear camera direction', () {
+    LesionFrameAnalysis spot(int cx, int cy) {
+      final grid = _makeSyntheticGrid((x, y) {
+        final dx = x - cx, dy = y - cy;
+        return dx * dx + dy * dy < 81 ? 65 : 165;
+      });
+      return LesionFrameAnalyzer.analyzeLumaGrid(grid, circularMask: true);
+    }
+
+    for (final (x, y, nudge) in [
+      (15, 48, CameraNudge.left),
+      (81, 48, CameraNudge.right),
+      (48, 15, CameraNudge.up),
+      (48, 81, CameraNudge.down),
+    ]) {
+      test('shows ${nudge.name} only after two consistent frames', () {
+        final tracker = LesionGuidanceTracker();
+        final frame = spot(x, y);
+        expect(tracker.addAnalysis(frame), LesionCaptureGuidance.alignCenter);
+        expect(tracker.nudge, isNull);
+        tracker.addAnalysis(frame);
+        expect(tracker.nudge, nudge);
+        tracker.addAnalysis(spot(48, 48));
+        expect(tracker.nudge, isNull);
+      });
+    }
+    test('sensor rotation maps directions into the upright preview', () {
+      final raw = _makeSyntheticGrid(
+        (x, y) => (x - 48) * (x - 48) + (y - 15) * (y - 15) < 81 ? 66 : 158,
+      );
+      for (final (angle, expected) in [
+        (0, CameraNudge.up),
+        (90, CameraNudge.right),
+        (180, CameraNudge.down),
+        (270, CameraNudge.left),
+      ]) {
+        final upright = LesionFrameAnalyzer.sampleLumaPlane(
+          yPlane: raw,
+          width: 96,
+          height: 96,
+          bytesPerRow: 96,
+          normalizedRect: const Rect.fromLTWH(0, 0, 1, 1),
+          rotationDegrees: angle,
+        );
+        expect(
+          LesionFrameAnalyzer.analyzeLumaGrid(
+            upright,
+            circularMask: true,
+          ).nudge,
+          expected,
+        );
+      }
+    });
+
+    test('reversal, diagonals and stream restarts clear stale nudges', () {
+      final tracker = LesionGuidanceTracker();
+      final left = spot(14, 48), right = spot(82, 48);
+      tracker
+        ..addAnalysis(left)
+        ..addAnalysis(left)
+        ..addAnalysis(right);
+      expect(tracker.nudge, isNull);
+      tracker.addAnalysis(right);
+      expect(tracker.nudge, CameraNudge.right);
+      tracker.markStreamUnavailable();
+      expect(tracker.nudge, isNull);
+      tracker.addAnalysis(right);
+      expect(tracker.nudge, isNull);
+      expect(spot(24, 24).nudge, isNull);
+    });
+  });
+
   group('mapAnalysisToRawGuidance priority order', () {
     test('lighting issues beat framing, sharpness, and moveCloser', () {
       expect(

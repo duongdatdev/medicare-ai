@@ -498,8 +498,9 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
         );
         // Never infer moveCloser from blur or single-spot area on real frames.
         final prevState = _guidanceTracker.state;
+        final previousNudge = _guidanceTracker.nudge;
         final nextState = _guidanceTracker.addAnalysis(analysis);
-        if (nextState != prevState) {
+        if (nextState != prevState || previousNudge != _guidanceTracker.nudge) {
           setState(() {});
         }
       }
@@ -856,6 +857,11 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
           // Fixed-slot bottom dark-teal control panel
           LesionCameraBottomPanel(
             guidance: activeGuidance,
+            nudge:
+                _controller?.description.lensDirection ==
+                    CameraLensDirection.back
+                ? _guidanceTracker.nudge
+                : null,
             capturing: _capturing,
             captureEnabled: previewReady,
             onCapture: _capture,
