@@ -1003,8 +1003,8 @@ class LesionReviewBottomPanel extends StatelessWidget {
     final headline = current == null
         ? 'Đang kiểm tra ảnh…'
         : (ready
-              ? 'Ảnh đạt chuẩn · Sẵn sàng phân tích'
-              : 'Ảnh chưa đạt chuẩn · Nên chỉnh lại');
+              ? 'Ảnh đủ sáng và rõ nét'
+              : 'Kiểm tra lại ảnh');
 
     return Container(
       decoration: const BoxDecoration(

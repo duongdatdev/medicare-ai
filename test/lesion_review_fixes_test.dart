@@ -111,7 +111,7 @@ void main() {
       bytesPerRow: bgraStride,
       guideFraction: 1,
     );
-    final yRatio = LesionFrameAnalyzer.sampleYuv420SkinRatio(
+    final yChroma = LesionFrameAnalyzer.sampleYuv420Chroma(
       yPlane: y,
       uPlane: cb,
       vPlane: cr,
@@ -124,14 +124,14 @@ void main() {
       vBytesPerPixel: 2,
       guideFraction: 1,
     );
-    final rgbRatio = LesionFrameAnalyzer.sampleBgraSkinRatio(
+    final rgbChroma = LesionFrameAnalyzer.sampleBgraChroma(
       bgraBytes: rgb,
       width: n,
       height: n,
       bytesPerRow: bgraStride,
       guideFraction: 1,
     );
-    expect(yRatio, rgbRatio);
+    expect(yChroma.ratio, rgbChroma.ratio);
     for (var i = 0; i < yGrid.length; i++) {
       expect((yGrid[i] - rgbGrid[i]).abs(), lessThanOrEqualTo(1));
     }
@@ -139,7 +139,7 @@ void main() {
       expect(
         LesionFrameAnalyzer.analyzeLumaGrid(
           grid,
-          skinRatio: yRatio,
+          chroma: yChroma,
           circularMask: true,
         ).isReady,
         isTrue,

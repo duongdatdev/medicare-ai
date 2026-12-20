@@ -426,7 +426,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
           : 0;
 
       Uint8List? grid;
-      double? skinRatio;
+      FrameChroma? chroma;
       if ((image.format.group == ImageFormatGroup.yuv420 ||
               image.format.group == ImageFormatGroup.nv21) &&
           image.planes.isNotEmpty) {
@@ -444,7 +444,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
         if (image.planes.length >= 3) {
           final uPlane = image.planes[1];
           final vPlane = image.planes[2];
-          skinRatio = LesionFrameAnalyzer.sampleYuv420SkinRatio(
+          chroma = LesionFrameAnalyzer.sampleYuv420Chroma(
             yPlane: plane.bytes,
             uPlane: uPlane.bytes,
             vPlane: vPlane.bytes,
@@ -473,7 +473,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
           normalizedRect: normRect,
           rotationDegrees: rotationDegrees,
         );
-        skinRatio = LesionFrameAnalyzer.sampleBgraSkinRatio(
+        chroma = LesionFrameAnalyzer.sampleBgraChroma(
           bgraBytes: plane.bytes,
           width: image.width,
           height: image.height,
@@ -484,11 +484,17 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
         );
       }
 
+      if (mounted && (grid == null || chroma == null)) {
+        if (_guidanceTracker.state != LesionCaptureGuidance.streamUnavailable) {
+          setState(() => _guidanceTracker.markStreamUnavailable());
+        }
+        return;
+      }
       if (grid != null && mounted) {
         final analysis = LesionFrameAnalyzer.analyzeLumaGrid(
           grid,
           circularMask: true,
-          skinRatio: skinRatio,
+          chroma: chroma,
         );
         // Never infer moveCloser from blur or single-spot area on real frames.
         final prevState = _guidanceTracker.state;

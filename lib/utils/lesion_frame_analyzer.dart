@@ -5,6 +5,7 @@ import 'dart:ui' show Offset, Rect;
 import 'package:image/image.dart' as img;
 
 import 'lesion_guide_geometry.dart';
+import 'skin_classifier.dart';
 
 enum LightingState { ok, tooDark, tooBright }
 
@@ -69,12 +70,12 @@ class LesionFrameAnalysis {
       return 'Chưa thấy rõ vùng da trong khung — đưa vùng cần khám vào giữa ô vuông.';
     }
     if (framing == FramingState.offCenter) {
-      return 'Vùng tổn thương đang lệch mép — dịch nhẹ để nằm chính giữa khung vuông.';
+      return 'Hãy căn vùng da cần chụp vào giữa khung.';
     }
     if (sharpness == SharpnessState.blurry) {
       return 'Ảnh chưa đủ nét — giữ yên tay, cách vùng da khoảng 10–20 cm.';
     }
-    return 'Vùng tổn thương nằm gọn trong khung, đủ sáng và rõ nét.';
+    return 'Hãy kiểm tra vùng da cần khám có nằm giữa khung và không bị che.';
   }
 
   List<String> get warnings {
@@ -87,7 +88,7 @@ class LesionFrameAnalysis {
     if (framing == FramingState.noSubject) {
       items.add('Chưa thấy vùng cần chụp trong khung');
     } else if (framing == FramingState.offCenter) {
-      items.add('Vùng tổn thương lệch khỏi tâm khung');
+      items.add('Kiểm tra vị trí vùng da trong khung');
     }
     if (sharpness == SharpnessState.blurry) {
       items.add('Ảnh hơi mờ / rung');
@@ -96,24 +97,43 @@ class LesionFrameAnalysis {
   }
 }
 
+typedef FrameChroma = ({
+  double ratio,
+  double cbStd,
+  double crStd,
+  double sumStd,
+});
+
 // A consistent color cast can move the entire sample outside the usual
 // chroma bounds. Only allow the wider range when both channels have low
 // dispersion, not when a mixture of saturated colors happens to look warm.
 class _ChromaSamples {
+  _ChromaSamples(this.size);
   int count = 0, typical = 0, extended = 0;
+  final int size;
+  int _central = 0, _sum2 = 0;
   int _cb = 0, _cr = 0, _cb2 = 0, _cr2 = 0;
 
-  void addRgb(int r, int g, int b) {
+  void addRgb(int index, int r, int g, int b) {
     final (cb, cr) = LesionFrameAnalyzer._chroma(r, g, b);
-    add(cb, cr);
+    add(index, cb, cr);
   }
 
-  void add(int cb, int cr) {
+  void add(int index, int cb, int cr) {
     count++;
-    _cb += cb;
-    _cr += cr;
-    _cb2 += cb * cb;
-    _cr2 += cr * cr;
+    // Keep full-guide coverage, but measure color variation in the central
+    // 70% of the diameter so background at the rim does not dominate it.
+    final half = (size - 1) / 2;
+    final dx = index % size - half;
+    final dy = index ~/ size - half;
+    if (dx * dx + dy * dy <= .49 * half * half) {
+      _central++;
+      _sum2 += (cb + cr) * (cb + cr);
+      _cb += cb;
+      _cr += cr;
+      _cb2 += cb * cb;
+      _cr2 += cr * cr;
+    }
     if (LesionFrameAnalyzer._warmChroma(cb, cr)) {
       typical++;
     } else if (cb >= 84 &&
@@ -125,14 +145,22 @@ class _ChromaSamples {
     }
   }
 
-  double get ratio {
-    if (count == 0) return 0;
-    const maxVariance = 8 * 8;
-    bool consistent(int sum, int squares) =>
-        squares / count - math.pow(sum / count, 2) <= maxVariance;
-    final uniform =
-        _cr / count >= 129 && consistent(_cb, _cb2) && consistent(_cr, _cr2);
-    return (typical + (uniform ? extended : 0)) / count;
+  FrameChroma get features {
+    if (_central == 0) return (ratio: 0, cbStd: 0, crStd: 0, sumStd: 0);
+    double variance(int sum, int squares) =>
+        math.max(0.0, squares / _central - math.pow(sum / _central, 2));
+    final cb = variance(_cb, _cb2);
+    final cr = variance(_cr, _cr2);
+    // Fade out the extended palette as dispersion rises. Subsampled YUV
+    // and RGB should not switch palettes abruptly around variance 64.
+    final consistency = ((81 - math.max(cb, cr)) / 56).clamp(0.0, 1.0);
+    final warmth = ((_cr / _central - 128) / 2).clamp(0.0, 1.0);
+    return (
+      ratio: (typical + extended * consistency * warmth) / count,
+      cbStd: math.sqrt(cb),
+      crStd: math.sqrt(cr),
+      sumStd: math.sqrt(variance(_cb + _cr, _sum2)),
+    );
   }
 }
 
@@ -214,13 +242,13 @@ abstract final class LesionFrameAnalyzer {
   ///
   /// When [circularMask] is `true`, pixels outside the inscribed circle are
   /// ignored so the 4 square corners do not skew brightness, contrast, or
-  /// centering estimates. When [skinRatio] is provided (`0..1`), frames with
+  /// centering estimates. When [chroma] is provided, frames with
   /// too few skin-like pixels are reported as [FramingState.noSubject].
   static LesionFrameAnalysis analyzeLumaGrid(
     Uint8List luma, {
     int size = gridSize,
     bool circularMask = false,
-    double? skinRatio,
+    FrameChroma? chroma,
   }) {
     final total = size * size;
     if (luma.length < total || size < 16) {
@@ -252,6 +280,7 @@ abstract final class LesionFrameAnalyzer {
     var sum = 0.0;
     var sumSq = 0.0;
     var sampleCount = 0;
+    var centralCount = 0, centralSum = 0, centralSquares = 0;
     var horizontalBalance = 0.0;
     var verticalBalance = 0.0;
 
@@ -268,6 +297,11 @@ abstract final class LesionFrameAnalyzer {
 
         final iv = luma[y * size + x].clamp(0, 255);
         final v = iv.toDouble();
+        if (r2 <= .49) {
+          centralCount++;
+          centralSum += iv;
+          centralSquares += iv * iv;
+        }
         sum += v;
         sumSq += v * v;
         sampleCount++;
@@ -424,14 +458,35 @@ abstract final class LesionFrameAnalyzer {
         2 *
         math.max(horizontalBalance.abs(), verticalBalance.abs()) /
         sampleCount;
-    if ((skinRatio != null && skinRatio < minSkinPixelRatio) ||
+    final unlikelySkin =
+        chroma != null &&
+        (chroma.ratio < minSkinPixelRatio ||
+            !SkinClassifier.accepts(
+              cbStd: chroma.cbStd,
+              crStd: chroma.crStd,
+              sumStd: chroma.sumStd,
+              lumaStd: math.sqrt(
+                math.max(
+                  0.0,
+                  centralSquares / centralCount -
+                      math.pow(centralSum / centralCount, 2),
+                ),
+              ),
+              innerEdge: centerEdgeMean,
+              outerEdge: outerEdgeMean,
+            ));
+    // Edge clutter alone (hair, clothing) is weak evidence of misalignment.
+    final edgeDominant =
+        outerEdgeMean > centerEdgeMean * 1.65 && outerEdgeMean > 10;
+    if (unlikelySkin ||
         (stdDev > 55 && (halfDifference > 60 || stdDev > 65)) ||
         _hasGridPattern(luma, size, circularMask) ||
         (stdDev < minSubjectStdDev && centerEdgeMean < 3.0)) {
       framing = FramingState.noSubject;
     } else if (centroidOffset > maxCentroidOffset ||
-        (outerEdgeMean > centerEdgeMean * 1.65 && outerEdgeMean > 10.0) ||
-        (stdDev >= minSubjectStdDev && lowCoreSalience)) {
+        (lowCoreSalience &&
+            stdDev >= minSubjectStdDev &&
+            (edgeDominant || centroidOffset > maxCentroidOffset / 2))) {
       framing = FramingState.offCenter;
     } else {
       framing = FramingState.ok;
@@ -591,9 +646,9 @@ abstract final class LesionFrameAnalyzer {
     return out;
   }
 
-  /// Computes the ratio (`0..1`) of skin-like pixels inside the sampled ROI
+  /// Computes color statistics inside the sampled ROI
   /// from raw YUV420 planes.
-  static double sampleYuv420SkinRatio({
+  static FrameChroma sampleYuv420Chroma({
     required Uint8List yPlane,
     required Uint8List uPlane,
     required Uint8List vPlane,
@@ -616,9 +671,9 @@ abstract final class LesionFrameAnalyzer {
         yPlane.isEmpty ||
         uPlane.isEmpty ||
         vPlane.isEmpty) {
-      return 0.0;
+      return _ChromaSamples(targetSize).features;
     }
-    final samples = _ChromaSamples();
+    final samples = _ChromaSamples(targetSize);
     _forEachSample(
       width: width,
       height: height,
@@ -627,23 +682,23 @@ abstract final class LesionFrameAnalyzer {
       normalizedRect: normalizedRect,
       rotationDegrees: rotationDegrees,
       circularMask: circularMask,
-      visit: (_, sx, sy) {
+      visit: (i, sx, sy) {
         final yIdx = sy * yBytesPerRow + sx * yBytesPerPixel;
         final uIdx = (sy >> 1) * uBytesPerRow + (sx >> 1) * uBytesPerPixel;
         final vIdx = (sy >> 1) * vBytesPerRow + (sx >> 1) * vBytesPerPixel;
         if (yIdx < yPlane.length &&
             uIdx < uPlane.length &&
             vIdx < vPlane.length) {
-          samples.add(uPlane[uIdx], vPlane[vIdx]);
+          samples.add(i, uPlane[uIdx], vPlane[vIdx]);
         }
       },
     );
-    return samples.ratio;
+    return samples.features;
   }
 
-  /// Computes the ratio (`0..1`) of skin-like pixels inside the sampled ROI
+  /// Computes color statistics inside the sampled ROI
   /// from raw BGRA8888 bytes.
-  static double sampleBgraSkinRatio({
+  static FrameChroma sampleBgraChroma({
     required Uint8List bgraBytes,
     required int width,
     required int height,
@@ -654,8 +709,10 @@ abstract final class LesionFrameAnalyzer {
     bool circularMask = true,
     int targetSize = gridSize,
   }) {
-    if (width <= 0 || height <= 0 || bgraBytes.isEmpty) return 0.0;
-    final samples = _ChromaSamples();
+    if (width <= 0 || height <= 0 || bgraBytes.isEmpty) {
+      return _ChromaSamples(targetSize).features;
+    }
+    final samples = _ChromaSamples(targetSize);
     _forEachSample(
       width: width,
       height: height,
@@ -664,10 +721,11 @@ abstract final class LesionFrameAnalyzer {
       normalizedRect: normalizedRect,
       rotationDegrees: rotationDegrees,
       circularMask: circularMask,
-      visit: (_, sx, sy) {
+      visit: (i, sx, sy) {
         final idx = sy * bytesPerRow + sx * 4;
         if (idx + 2 < bgraBytes.length) {
           samples.addRgb(
+            i,
             bgraBytes[idx + 2],
             bgraBytes[idx + 1],
             bgraBytes[idx],
@@ -675,7 +733,7 @@ abstract final class LesionFrameAnalyzer {
         }
       },
     );
-    return samples.ratio;
+    return samples.features;
   }
 
   /// Analyzes already-cropped 1:1 encoded image bytes (JPEG/PNG).
@@ -716,7 +774,7 @@ abstract final class LesionFrameAnalyzer {
     );
     final half = (gridSize - 1) / 2.0;
     final grid = Uint8List(gridSize * gridSize);
-    final samples = _ChromaSamples();
+    final samples = _ChromaSamples(gridSize);
     for (var gy = 0; gy < gridSize; gy++) {
       final sy =
           startY +
@@ -738,7 +796,7 @@ abstract final class LesionFrameAnalyzer {
         final b = pixel.b.round().clamp(0, 255).toInt();
         final nx = (gx - half) / half;
         if (!circularMask || nx * nx + ny * ny <= 1.0) {
-          samples.addRgb(r, g, b);
+          samples.addRgb(gy * gridSize + gx, r, g, b);
         }
         grid[gy * gridSize + gx] = ((299 * r + 587 * g + 114 * b) / 1000)
             .round()
@@ -750,7 +808,7 @@ abstract final class LesionFrameAnalyzer {
       grid,
       size: gridSize,
       circularMask: circularMask,
-      skinRatio: samples.ratio,
+      chroma: samples.features,
     );
   }
 

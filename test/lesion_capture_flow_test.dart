@@ -89,7 +89,7 @@ void main() {
       await tester.tap(find.text('Open Review'));
       await settleDecode(tester);
 
-      expect(find.text('Ảnh đạt chuẩn · Sẵn sàng phân tích'), findsOneWidget);
+      expect(find.text('Ảnh đủ sáng và rõ nét'), findsOneWidget);
       expect(find.text('Đủ sáng'), findsOneWidget);
       expect(find.text('Ảnh nét'), findsOneWidget);
       expect(find.text('Khớp khung'), findsOneWidget);
@@ -149,7 +149,7 @@ void main() {
       await tester.tap(find.text('Open Dark Review'));
       await settleDecode(tester);
 
-      expect(find.text('Ảnh chưa đạt chuẩn · Nên chỉnh lại'), findsOneWidget);
+      expect(find.text('Kiểm tra lại ảnh'), findsOneWidget);
       expect(find.text('Hơi tối'), findsOneWidget);
       expect(find.text('Vẫn dùng ảnh này'), findsOneWidget);
 
