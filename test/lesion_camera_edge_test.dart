@@ -276,7 +276,7 @@ void main() {
         const Offset(-180, -180),
         const Duration(seconds: 2),
       );
-      await tester.pumpAndSettle();
+      await _waitForReview(tester);
       final tx = tester
           .widget<InteractiveViewer>(viewer)
           .transformationController!;
@@ -295,7 +295,7 @@ void main() {
 
       final before = sourceCenter();
       await tester.binding.setSurfaceSize(const Size(390, 740));
-      await tester.pumpAndSettle();
+      await _waitForReview(tester);
       expect((sourceCenter() - before).distance, lessThan(0.001));
       await tester.tap(
         find.textContaining(RegExp('dùng ảnh này', caseSensitive: false)),
@@ -310,6 +310,41 @@ void main() {
       expect(out.getPixel(out.width ~/ 2, out.height ~/ 2).r, greaterThan(130));
     });
   }
+
+  testWidgets('square gallery image keeps its full frame and reviewed JPEG', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final image = img.Image(width: 300, height: 300);
+    for (final p in image) {
+      p.setRgb(155 + p.x % 40, 112 + p.y % 20, 95);
+    }
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final result = LesionFrameReviewScreen.open(
+      tester.element(find.byType(Scaffold)),
+      imageBytes: img.encodeJpg(image),
+      filename: 'square.jpg',
+    );
+    await _waitForReview(tester);
+    final panel = tester.widget<LesionReviewBottomPanel>(
+      find.byType(LesionReviewBottomPanel),
+    );
+    final reviewed = panel.analysis!;
+    await tester.tap(
+      find.textContaining(RegExp('dùng ảnh này', caseSensitive: false)),
+    );
+    await tester.pumpAndSettle();
+    final saved = (await result)!;
+    final decoded = img.decodeJpg(saved.bytes)!;
+    expect(decoded.width, 300);
+    expect(decoded.height, 300);
+    final rechecked = LesionFrameAnalyzer.analyzeImage(decoded);
+    expect(saved.analysis, same(reviewed));
+    expect(reviewed.meanLuma, rechecked.meanLuma);
+    expect(reviewed.sharpnessScore, rechecked.sharpnessScore);
+    expect(reviewed.framing, rechecked.framing);
+  });
 
   testWidgets('pinch zooms in and cannot shrink the image below the guide', (
     tester,
@@ -340,7 +375,7 @@ void main() {
       }
       await a.up();
       await b.up();
-      await tester.pumpAndSettle();
+      await _waitForReview(tester);
     }
 
     await pinch(40, 120);
@@ -387,12 +422,15 @@ Future<void> _waitForReview(WidgetTester tester) async {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 20)),
     );
-    await tester.pump(const Duration(milliseconds: 20));
+    // Advance past the crop debounce, then yield real time to the JPEG isolate.
+    await tester.pump(const Duration(milliseconds: 250));
     final panel = find.byType(LesionReviewBottomPanel);
     if (panel.evaluate().isNotEmpty &&
-        tester.widget<LesionReviewBottomPanel>(panel).analysis != null) {
-      break;
+        tester.widget<LesionReviewBottomPanel>(panel).analysis != null &&
+        !tester.widget<LesionReviewBottomPanel>(panel).saving &&
+        !tester.binding.hasScheduledFrame) {
+      return;
     }
   }
-  await tester.pumpAndSettle();
+  fail('The review did not finish preparing the current crop.');
 }

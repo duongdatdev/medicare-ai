@@ -80,9 +80,10 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
 
   final _txController = TransformationController();
   img.Image? _decoded;
-  LesionFrameAnalysis? _analysis;
+  LesionImageResult? _prepared;
+  (int, int, int)? _preparedBounds;
+  bool _processing = false;
   bool _decodeError = false;
-  bool _saving = false;
   double _minScale = 1;
   Size _viewportSize = Size.zero;
   Timer? _debounce;
@@ -141,8 +142,10 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
       layout.renderedHeight,
     );
     _minScale = frameRect.width / minRenderedSide;
+    // Start with the largest centered square. A square camera JPEG must
+    // not be zoomed in again simply because the guide has screen margins.
     final fillScale = previousCrop == null
-        ? math.max(1.0, _minScale)
+        ? _minScale
         : math.max(
             _minScale,
             frameRect.width / (previousCrop.width * layout.renderedWidth),
@@ -260,46 +263,55 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
     _debounce = Timer(const Duration(milliseconds: 180), _evaluateNow);
   }
 
-  /// Samples the 96x96 analysis grid straight from the decoded source, so
-  /// pan/zoom never copies or resizes the full-size crop.
-  void _evaluateNow() {
+  (int, int, int) _bounds(img.Image image, Rect rect) =>
+      LesionFrameAnalyzer.squareBounds(
+        image.width,
+        image.height,
+        normalizedRect: rect,
+      );
+
+  // Only one encode at a time. Retain the exact reviewed bytes, and discard
+  // a late result if the user has since moved to a different pixel crop.
+  Future<void> _evaluateNow() async {
     final decoded = _decoded;
-    if (decoded == null || !mounted) return;
-    final result = LesionFrameAnalyzer.analyzeImage(
-      decoded,
-      normalizedRect: _currentNormalizedCrop(),
-    );
-    setState(() => _analysis = result);
+    if (decoded == null || !mounted || _processing || _viewportSize.isEmpty) {
+      return;
+    }
+    _debounce?.cancel();
+    final rect = _currentNormalizedCrop();
+    final bounds = _bounds(decoded, rect);
+    if (bounds == _preparedBounds) return;
+    setState(() => _processing = true);
+    try {
+      final (bytes, analysis) = await compute(_prepareCrop, (decoded, rect));
+      if (!mounted) return;
+      if (_bounds(decoded, _currentNormalizedCrop()) != bounds) {
+        _scheduleEvaluate();
+        return;
+      }
+      _preparedBounds = bounds;
+      _prepared = LesionImageResult(
+        bytes: bytes,
+        filename: lesionJpgFilename(widget.filename),
+        analysis: analysis,
+        sourceBytes: widget.imageBytes,
+      );
+    } catch (error) {
+      debugPrint('Crop failed: ${error.runtimeType}');
+      if (mounted) _decodeError = true;
+    } finally {
+      if (mounted) setState(() => _processing = false);
+    }
   }
 
-  Future<void> _confirm() async {
+  void _confirm() {
     final decoded = _decoded;
-    if (_saving || decoded == null) return;
-    setState(() => _saving = true);
-    try {
-      final normRect = _currentNormalizedCrop();
-      final cropped = LesionFrameAnalyzer.cropImageSquare(
-        decoded,
-        normalizedRect: normRect,
-      );
-      final encoded = Uint8List.fromList(img.encodeJpg(cropped, quality: 90));
-      final analysis = LesionFrameAnalyzer.analyzeImage(
-        decoded,
-        normalizedRect: normRect,
-      );
-      if (!mounted) return;
-      Navigator.pop(
-        context,
-        LesionImageResult(
-          bytes: encoded,
-          filename: lesionJpgFilename(widget.filename),
-          analysis: analysis,
-          sourceBytes: widget.imageBytes,
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _saving = false);
+    if (_processing || decoded == null || _prepared == null) return;
+    if (_bounds(decoded, _currentNormalizedCrop()) != _preparedBounds) {
+      _evaluateNow();
+      return;
     }
+    Navigator.pop(context, _prepared);
   }
 
   void _openHelp() {
@@ -316,7 +328,7 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final analysis = _analysis;
+    final analysis = _prepared?.analysis;
     final frameColor = analysis == null
         ? Colors.white
         : (analysis.isReady
@@ -489,9 +501,9 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
             LesionReviewBottomPanel(
               analysis: analysis,
               secondaryLabel: widget.retakeLabel,
-              saving: _saving,
-              onSecondary: _saving ? null : () => Navigator.pop(context),
-              onConfirm: _saving || analysis == null ? null : _confirm,
+              saving: _processing && analysis != null,
+              onSecondary: () => Navigator.pop(context),
+              onConfirm: analysis == null ? null : _confirm,
             ),
         ],
       ),
@@ -531,6 +543,9 @@ class _ImageBoxLayout {
     );
   }
 }
+
+(Uint8List, LesionFrameAnalysis) _prepareCrop((img.Image, Rect) job) =>
+    LesionFrameAnalyzer.prepareJpeg(job.$1, normalizedRect: job.$2);
 
 img.Image? _decodeOriented(Uint8List bytes) {
   final decoded = img.decodeImage(bytes);

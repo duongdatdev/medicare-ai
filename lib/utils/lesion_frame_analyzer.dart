@@ -96,6 +96,46 @@ class LesionFrameAnalysis {
   }
 }
 
+// A consistent color cast can move the entire sample outside the usual
+// chroma bounds. Only allow the wider range when both channels have low
+// dispersion, not when a mixture of saturated colors happens to look warm.
+class _ChromaSamples {
+  int count = 0, typical = 0, extended = 0;
+  int _cb = 0, _cr = 0, _cb2 = 0, _cr2 = 0;
+
+  void addRgb(int r, int g, int b) {
+    final (cb, cr) = LesionFrameAnalyzer._chroma(r, g, b);
+    add(cb, cr);
+  }
+
+  void add(int cb, int cr) {
+    count++;
+    _cb += cb;
+    _cr += cr;
+    _cb2 += cb * cb;
+    _cr2 += cr * cr;
+    if (LesionFrameAnalyzer._warmChroma(cb, cr)) {
+      typical++;
+    } else if (cb >= 84 &&
+        cb <= 133 &&
+        cr >= 129 &&
+        cr <= 183 &&
+        cr - cb >= 4) {
+      extended++;
+    }
+  }
+
+  double get ratio {
+    if (count == 0) return 0;
+    const maxVariance = 8 * 8;
+    bool consistent(int sum, int squares) =>
+        squares / count - math.pow(sum / count, 2) <= maxVariance;
+    final uniform =
+        _cr / count >= 129 && consistent(_cb, _cb2) && consistent(_cr, _cr2);
+    return (typical + (uniform ? extended : 0)) / count;
+  }
+}
+
 /// Deterministic, dependency-light image framing and quality analyzer.
 abstract final class LesionFrameAnalyzer {
   static const int gridSize = 96;
@@ -106,28 +146,31 @@ abstract final class LesionFrameAnalyzer {
   static const double maxCentroidOffset = 0.42;
   static const double minSkinPixelRatio = 0.55;
 
-  /// Permissive skin/lesion tone check in RGB covering Fitzpatrick I–VI,
-  /// erythema, brown/dark lesions, and warm tones while rejecting green walls,
-  /// purple/blue blocks, and neutral B&W checkerboards.
+  // Use the same BT.601 video-range chroma bounds for stills and streams.
+  // Neutral shadows, strong yellow and saturated blues are not evidence of
+  // skin. This is a framing hint, not a tissue classifier.
+  static (int, int) _chroma(int r, int g, int b) {
+    final cb = 128 + ((-148 * r - 291 * g + 439 * b) / 1000).round();
+    final cr = 128 + ((439 * r - 368 * g - 71 * b) / 1000).round();
+    return (cb, cr);
+  }
+
   static bool isSkinLikeRgb(int r, int g, int b) {
-    final luma = (299 * r + 587 * g + 114 * b) ~/ 1000;
-    if (luma < 55) {
-      return r >= b && g <= r + 10;
-    }
-    return (r - b) >= 8 && r >= g - 4 && (g - r) <= 10;
+    final (cb, cr) = _chroma(r, g, b);
+    return _warmChroma(cb, cr);
   }
 
-  /// Permissive skin/lesion tone check in YCbCr (`0..255` planes).
-  static bool isSkinLikeYuv(int y, int cb, int cr) {
-    if (y < 55) {
-      return cr >= 127 && cb <= 134;
-    }
-    return cr >= 131 && cr <= 188 && cb >= 72 && cb <= 130;
-  }
+  static bool _warmChroma(int cb, int cr) =>
+      cb >= 96 &&
+      cb <= 133 &&
+      cr >= 131 &&
+      cr <= 183 &&
+      (cr - 128) * 2 >= 128 - cb;
 
-  // Warm furniture can satisfy the color check around a high-contrast
-  // display. Look for repeated light/dark reversals on both axes, unlike
-  // the two edges of a single spot. Scan only inside the guide.
+  static bool isSkinLikeYuv(int y, int cb, int cr) => _warmChroma(cb, cr);
+
+  // Require regularly spaced alternating edges along both axes. Counting
+  // reversals alone also rejects detailed, irregular skin textures.
   static bool _hasGridPattern(Uint8List luma, int size, bool circularMask) {
     final half = (size - 1) / 2;
     final minLines = (size * 0.12).ceil();
@@ -139,15 +182,24 @@ abstract final class LesionFrameAnalyzer {
             ? (half - math.sqrt(half * half - offset * offset)).ceil()
             : 0;
         var direction = 0;
-        var reversals = 0;
+        var lastEdge = -1;
+        var period = 0;
+        var intervals = 0;
         for (var p = start + 1; p < size - start; p++) {
           final index = line * lineStep + p * stride;
           final delta = luma[index] - luma[index - stride];
-          if (delta.abs() < 42) continue;
-          if (direction * delta < 0 && ++reversals >= 5) {
+          if (delta.abs() < 60) continue;
+          final gap = p - lastEdge;
+          if (direction * delta >= 0 || gap < 2) {
+            intervals = 0;
+          } else if (intervals == 0 || (gap - period).abs() > 1) {
+            period = gap;
+            intervals = 1;
+          } else if (++intervals >= 5) {
             patternedLines++;
             break;
           }
+          lastEdge = p;
           direction = delta.sign;
         }
         if (patternedLines >= minLines) return true;
@@ -200,6 +252,8 @@ abstract final class LesionFrameAnalyzer {
     var sum = 0.0;
     var sumSq = 0.0;
     var sampleCount = 0;
+    var horizontalBalance = 0.0;
+    var verticalBalance = 0.0;
 
     final outerHist = Int32List(256);
     var outerCount = 0;
@@ -217,13 +271,15 @@ abstract final class LesionFrameAnalyzer {
         sum += v;
         sumSq += v * v;
         sampleCount++;
+        horizontalBalance += nx.sign * v;
+        verticalBalance += ny.sign * v;
 
         final inOuter = circularMask
             ? r2 >= outerAnnulusMinR2
             : (x < margin ||
-                x >= size - margin ||
-                y < margin ||
-                y >= size - margin);
+                  x >= size - margin ||
+                  y < margin ||
+                  y >= size - margin);
         if (inOuter) {
           outerHist[iv]++;
           outerCount++;
@@ -300,9 +356,9 @@ abstract final class LesionFrameAnalyzer {
         final inOuter = circularMask
             ? r2 >= outerAnnulusMinR2
             : (x < margin ||
-                x >= size - margin ||
-                y < margin ||
-                y >= size - margin);
+                  x >= size - margin ||
+                  y < margin ||
+                  y >= size - margin);
         if (inInner) {
           centerEdgeSum += absLap;
           centerEdgeCount++;
@@ -338,10 +394,12 @@ abstract final class LesionFrameAnalyzer {
           )
         : 0.0;
 
-    final centerEdgeMean =
-        centerEdgeCount > 0 ? centerEdgeSum / centerEdgeCount : 0.0;
-    final outerEdgeMean =
-        outerEdgeCount > 0 ? outerEdgeSum / outerEdgeCount : 0.0;
+    final centerEdgeMean = centerEdgeCount > 0
+        ? centerEdgeSum / centerEdgeCount
+        : 0.0;
+    final outerEdgeMean = outerEdgeCount > 0
+        ? outerEdgeSum / outerEdgeCount
+        : 0.0;
 
     final LightingState lighting;
     if (mean < minMeanLuma) {
@@ -360,7 +418,14 @@ abstract final class LesionFrameAnalyzer {
         weightSum > 0 && (coreSalienceSum / weightSum) < 0.12;
 
     final FramingState framing;
+    // A large brightness split across the frame suggests a background
+    // boundary or deep shadow, even if both halves have warm colors.
+    final halfDifference =
+        2 *
+        math.max(horizontalBalance.abs(), verticalBalance.abs()) /
+        sampleCount;
     if ((skinRatio != null && skinRatio < minSkinPixelRatio) ||
+        (stdDev > 55 && (halfDifference > 60 || stdDev > 65)) ||
         _hasGridPattern(luma, size, circularMask) ||
         (stdDev < minSubjectStdDev && centerEdgeMean < 3.0)) {
       framing = FramingState.noSubject;
@@ -448,7 +513,8 @@ abstract final class LesionFrameAnalyzer {
   }
 
   static int _bgraLuma(Uint8List bgra, int idx) =>
-      ((299 * bgra[idx + 2] + 587 * bgra[idx + 1] + 114 * bgra[idx]) ~/ 1000)
+      ((299 * bgra[idx + 2] + 587 * bgra[idx + 1] + 114 * bgra[idx]) / 1000)
+          .round()
           .clamp(0, 255)
           .toInt();
 
@@ -481,7 +547,10 @@ abstract final class LesionFrameAnalyzer {
       circularMask: false,
       visit: (i, sx, sy) {
         final idx = sy * bytesPerRow + sx * bytesPerPixel;
-        if (idx >= 0 && idx < yPlane.length) out[i] = yPlane[idx];
+        if (idx >= 0 && idx < yPlane.length) {
+          // Expand video-range Y to the same 0..255 scale as JPEG/BGRA.
+          out[i] = ((yPlane[idx] - 16) * 255 / 219).round().clamp(0, 255);
+        }
       },
     );
     return out;
@@ -549,8 +618,7 @@ abstract final class LesionFrameAnalyzer {
         vPlane.isEmpty) {
       return 0.0;
     }
-    var skinCount = 0;
-    var totalCount = 0;
+    final samples = _ChromaSamples();
     _forEachSample(
       width: width,
       height: height,
@@ -566,14 +634,11 @@ abstract final class LesionFrameAnalyzer {
         if (yIdx < yPlane.length &&
             uIdx < uPlane.length &&
             vIdx < vPlane.length) {
-          totalCount++;
-          if (isSkinLikeYuv(yPlane[yIdx], uPlane[uIdx], vPlane[vIdx])) {
-            skinCount++;
-          }
+          samples.add(uPlane[uIdx], vPlane[vIdx]);
         }
       },
     );
-    return totalCount > 0 ? skinCount / totalCount : 0.0;
+    return samples.ratio;
   }
 
   /// Computes the ratio (`0..1`) of skin-like pixels inside the sampled ROI
@@ -590,8 +655,7 @@ abstract final class LesionFrameAnalyzer {
     int targetSize = gridSize,
   }) {
     if (width <= 0 || height <= 0 || bgraBytes.isEmpty) return 0.0;
-    var skinCount = 0;
-    var totalCount = 0;
+    final samples = _ChromaSamples();
     _forEachSample(
       width: width,
       height: height,
@@ -603,18 +667,15 @@ abstract final class LesionFrameAnalyzer {
       visit: (_, sx, sy) {
         final idx = sy * bytesPerRow + sx * 4;
         if (idx + 2 < bgraBytes.length) {
-          totalCount++;
-          if (isSkinLikeRgb(
+          samples.addRgb(
             bgraBytes[idx + 2],
             bgraBytes[idx + 1],
             bgraBytes[idx],
-          )) {
-            skinCount++;
-          }
+          );
         }
       },
     );
-    return totalCount > 0 ? skinCount / totalCount : 0.0;
+    return samples.ratio;
   }
 
   /// Analyzes already-cropped 1:1 encoded image bytes (JPEG/PNG).
@@ -639,15 +700,15 @@ abstract final class LesionFrameAnalyzer {
   /// [cropImageSquare] would produce for [normalizedRect] / [guideFraction],
   /// without allocating the crop.
   ///
-  /// Use [circularMask] for captures framed by the circular live guide so the
-  /// verdict matches the live stream, which also ignores the 4 corners.
+  /// Camera and gallery both evaluate the inscribed circle. The exported
+  /// image remains square. Pass false only to inspect the entire square.
   static LesionFrameAnalysis analyzeImage(
     img.Image image, {
     Rect? normalizedRect,
     double guideFraction = 1.0,
-    bool circularMask = false,
+    bool circularMask = true,
   }) {
-    final (startX, startY, cropSide) = _squareBounds(
+    final (startX, startY, cropSide) = squareBounds(
       image.width,
       image.height,
       normalizedRect: normalizedRect,
@@ -655,8 +716,7 @@ abstract final class LesionFrameAnalyzer {
     );
     final half = (gridSize - 1) / 2.0;
     final grid = Uint8List(gridSize * gridSize);
-    var skinCount = 0;
-    var totalCount = 0;
+    final samples = _ChromaSamples();
     for (var gy = 0; gy < gridSize; gy++) {
       final sy =
           startY +
@@ -678,8 +738,7 @@ abstract final class LesionFrameAnalyzer {
         final b = pixel.b.round().clamp(0, 255).toInt();
         final nx = (gx - half) / half;
         if (!circularMask || nx * nx + ny * ny <= 1.0) {
-          totalCount++;
-          if (isSkinLikeRgb(r, g, b)) skinCount++;
+          samples.addRgb(r, g, b);
         }
         grid[gy * gridSize + gx] = ((299 * r + 587 * g + 114 * b) / 1000)
             .round()
@@ -691,13 +750,13 @@ abstract final class LesionFrameAnalyzer {
       grid,
       size: gridSize,
       circularMask: circularMask,
-      skinRatio: totalCount > 0 ? skinCount / totalCount : 0.0,
+      skinRatio: samples.ratio,
     );
   }
 
   /// Square `(x, y, side)` in pixels of a [w]x[h] image for [normalizedRect]
   /// (centered inside it), or a centered square of `min(w, h) * guideFraction`.
-  static (int, int, int) _squareBounds(
+  static (int, int, int) squareBounds(
     int w,
     int h, {
     Rect? normalizedRect,
@@ -710,21 +769,21 @@ abstract final class LesionFrameAnalyzer {
           .toInt();
       return ((w - side) ~/ 2, (h - side) ~/ 2, side);
     }
-    final left = (normalizedRect.left * w).round().clamp(0, w - 1).toInt();
-    final top = (normalizedRect.top * h).round().clamp(0, h - 1).toInt();
-    final right = (normalizedRect.right * w).round().clamp(left + 1, w).toInt();
-    final bottom = (normalizedRect.bottom * h)
+    // Round the size once. Rounding both edges separately can lose a
+    // pixel when an odd-width crop is centered on an even-width image.
+    final left = normalizedRect.left.clamp(0.0, 1.0) * w;
+    final top = normalizedRect.top.clamp(0.0, 1.0) * h;
+    final right = normalizedRect.right.clamp(0.0, 1.0) * w;
+    final bottom = normalizedRect.bottom.clamp(0.0, 1.0) * h;
+    final side = math
+        .min(right - left, bottom - top)
         .round()
-        .clamp(top + 1, h)
+        .clamp(1, math.min(w, h))
         .toInt();
-    final rawW = right - left;
-    final rawH = bottom - top;
-    final side = math.min(rawW, rawH).clamp(1, math.min(w, h)).toInt();
-    return (
-      (left + (rawW - side) ~/ 2).clamp(0, w - side).toInt(),
-      (top + (rawH - side) ~/ 2).clamp(0, h - side).toInt(),
-      side,
-    );
+    // Break half-pixel ties toward the origin, as for the center crop above.
+    int origin(double lo, double hi, int extent) =>
+        (((lo + hi - side) / 2) - 1e-7).round().clamp(0, extent - side).toInt();
+    return (origin(left, right, w), origin(top, bottom, h), side);
   }
 
   /// Re-expresses [previewRect], normalized against an upright preview frame
@@ -766,7 +825,7 @@ abstract final class LesionFrameAnalyzer {
     double guideFraction = 0.72,
     int maxDimension = 1280,
   }) {
-    final (cropX, cropY, cropSize) = _squareBounds(
+    final (cropX, cropY, cropSize) = squareBounds(
       oriented.width,
       oriented.height,
       normalizedRect: normalizedRect,
@@ -790,8 +849,28 @@ abstract final class LesionFrameAnalyzer {
     return cropped;
   }
 
-  /// Full capture pipeline in one decode: orient, map the preview guide rect
-  /// onto the still, crop to 1:1, encode JPEG and analyze the crop.
+  /// Analyze the exact JPEG the user will submit, including resizing and
+  /// compression, so reopening the same bytes yields the same verdict.
+  static (Uint8List, LesionFrameAnalysis) prepareJpeg(
+    img.Image oriented, {
+    Rect? normalizedRect,
+    bool circularMask = true,
+    int maxDimension = 1280,
+    int jpegQuality = 90,
+  }) {
+    final cropped = cropImageSquare(
+      oriented,
+      normalizedRect: normalizedRect,
+      maxDimension: maxDimension,
+    );
+    final bytes = img.encodeJpg(cropped, quality: jpegQuality);
+    return (
+      bytes,
+      analyzeImage(img.decodeJpg(bytes)!, circularMask: circularMask),
+    );
+  }
+
+  /// Map the preview guide onto the upright still before exporting.
   ///
   /// Pure and isolate-safe; run it with `compute` to keep the UI responsive.
   static (Uint8List, LesionFrameAnalysis) processCapture(
@@ -815,14 +894,12 @@ abstract final class LesionFrameAnalyzer {
             stillHeight: oriented.height,
           )
         : previewRect;
-    final cropped = cropImageSquare(
+    return prepareJpeg(
       oriented,
       normalizedRect: rect,
+      circularMask: circularMask,
       maxDimension: maxDimension,
-    );
-    return (
-      Uint8List.fromList(img.encodeJpg(cropped, quality: jpegQuality)),
-      analyzeImage(cropped, circularMask: circularMask),
+      jpegQuality: jpegQuality,
     );
   }
 

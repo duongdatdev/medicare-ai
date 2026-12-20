@@ -293,7 +293,8 @@ void main() {
         for (var dx = -2; dx <= 2; dx++) {
           final px = (rx + dx).clamp(0, rawW - 1);
           final py = (ry + dy).clamp(0, rawH - 1);
-          yPlane[py * rawW + px] = 220;
+          // BT.601 limited-range Y=205 represents full-range gray 220.
+          yPlane[py * rawW + px] = 205;
           final bi = (py * rawW + px) * 4;
           bgra[bi] = 220;
           bgra[bi + 1] = 220;
