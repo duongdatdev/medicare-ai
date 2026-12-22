@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../theme/app_colors.dart';
 import '../utils/lesion_frame_analyzer.dart';
+import '../utils/skin_segmenter.dart';
 import '../widgets/lesion_camera_widgets.dart';
 import '../widgets/lesion_check_widgets.dart';
 
@@ -283,7 +284,10 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
     if (bounds == _preparedBounds) return;
     setState(() => _processing = true);
     try {
-      final (bytes, analysis) = await compute(_prepareCrop, (decoded, rect));
+      final (bytes, analysis) = await compute(
+        _prepareCrop,
+        (decoded, rect, await SkinSegmenter.load()),
+      );
       if (!mounted) return;
       if (_bounds(decoded, _currentNormalizedCrop()) != bounds) {
         _scheduleEvaluate();
@@ -544,8 +548,16 @@ class _ImageBoxLayout {
   }
 }
 
-(Uint8List, LesionFrameAnalysis) _prepareCrop((img.Image, Rect) job) =>
-    LesionFrameAnalyzer.prepareJpeg(job.$1, normalizedRect: job.$2);
+(Uint8List, LesionFrameAnalysis) _prepareCrop(
+  (img.Image, Rect, Uint8List?) job,
+) => SkinSegmenter.scoped(
+  job.$3,
+  (model) => LesionFrameAnalyzer.prepareJpeg(
+    job.$1,
+    normalizedRect: job.$2,
+    segmenter: model,
+  ),
+);
 
 img.Image? _decodeOriented(Uint8List bytes) {
   final decoded = img.decodeImage(bytes);

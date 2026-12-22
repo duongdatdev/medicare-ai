@@ -3,8 +3,9 @@
 The camera and gallery use the same Dart implementation on a 96×96 sample.
 A 6 → 8 → 1 MLP (65 learned parameters) scores color variation and edge
 texture. The app also checks warm pixel coverage, lighting, sharpness and
-framing. No model download, network call or platform-specific inference
-library is involved. The user can still confirm an image after a warning.
+framing. On supported native targets, a bundled INT8 segmentation model
+provides local skin evidence through LiteRT. The tile model below is the
+fallback. Neither path uploads images or downloads weights. The user can still confirm an image after a warning.
 
 The model learns differences between two image collections. It cannot
 identify lesions, diagnose disease or guarantee that an image contains skin.
@@ -180,3 +181,79 @@ unverified.
   Group and portrait scenes are a limitation. The overall mask centroid
   can also differ from the center of one connected region. This dataset
   was used only for evaluation. No reference images are distributed.
+
+## MobileNetV3-Small INT8 segmentation
+
+The camera reuses an interpreter on sampled live frames. Capture and review
+workers open a scoped interpreter from the same bundled bytes. Input is the
+upright 96×96 guide reconstructed from luma and chroma, with neutral padding.
+Output is a 24×24 sigmoid map. A 0.25 cutoff and a dominant connected component
+provide the center and coverage. A centered component can recover a weak
+whole-frame prediction. Exposure, blur and grid checks remain in force.
+The fallback runs on missing or incompatible runtimes. An empty model mask
+is a valid prediction and does not trigger fallback.
+
+### Training
+
+Use a separate Python 3.10 environment with tensorflow==2.15.1, Pillow and
+pyarrow. Supply the 600 JPEGs above and the first
+[human parsing shard](https://huggingface.co/datasets/mattmdjaga/human_parsing_dataset/blob/main/data/train-00000-of-00002-f3a663f7140ee7fd.parquet).
+Run from the Flutter project root. The training script also saves a Keras file,
+so use a scratch directory outside the repository.
+
+~~~sh
+python tool/camera/prepare_segmentation.py TRAIN_DIR SHARD.parquet ../tiles.npz
+python tool/camera/train_segmentation.py ../tiles.npz ../skin_int8.tflite
+~~~
+
+The frozen ImageNet MobileNetV3-Small minimalistic encoder feeds three
+feature maps to a decoder with a pooled RGB branch. Training used 2,480
+examples and validation used 556, keeping composites with their source
+images. The 3,036 examples include 600 whole-frame weak labels, 900
+synthetic ellipses and 1,536 aligned body-part crops. Face, arms and legs
+are proxies for skin. Quantization uses 128 training examples. All tensors
+are integer. The exported 183,144-byte model achieved pooled validation
+IoU 0.724 at 0.25 and 0.671 at 0.50. These proxy scores overestimate
+performance on real pixel annotations.
+
+### Paired evaluation against 92f3d7a
+
+The previous 1,080 images were reused. The additional holdout contains 100
+SCIN close-ups (one per case, 20 per US-estimated Monk level 1–5) and 60
+COCO objects (20 animal, 30 indoor, 10 vehicle). Selection used seed
+29122026 with filename, SHA-256 and perceptual duplicate filtering against
+prior benchmark and PAD/COCO training data. No tuning used this holdout.
+It provides no new evidence for levels 6–10.
+
+| Input | Skin ready before → after | Objects ready before → after |
+| --- | --- | --- |
+| Previous JPEG | 540 → 578 / 740 | 3 → 4 / 340 |
+| Previous BGRA | 534 → 573 / 740 | 4 → 5 / 340 |
+| Previous YUV420 | 535 → 571 / 740 | 4 → 6 / 340 |
+| New JPEG | 60 → 69 / 100 | 0 → 0 / 60 |
+| New BGRA | 58 → 65 / 100 | 0 → 0 / 60 |
+| New YUV420 | 57 → 64 / 100 | 0 → 0 / 60 |
+
+Ready measures the full guidance decision, including quality warnings.
+Every review matched the saved JPEG on both runs. All 1,240 artificial
+variants per degradation triggered their respective dark, bright and blur
+warnings. Full status differences increased from 0 to 88 after a 90°
+rotation, 89 to 112 with JPEG quality 25, and 24 to 46 between BGRA and
+YUV420. A 90° rotation flipped the binary ready decision on 26 of 1,240
+frames vs zero before. Stream inputs for these comparisons are simulated.
+Physical device latency remains unverified.
+
+On the same 600 controlled placements, correct directions rose from 206
+to 339 of 480 displaced cases. Wrong directions fell from 7 to 4 and
+abstentions from 267 to 137. Centered false directions rose from 1 to 2
+of 120. On the 78 Pratheepan photos, pooled raw mask IoU increased from
+0.210 to 0.457 (nearest-cell expansion inside the circular guide).
+Dominant regions increased from 22 to 27. On the 14 common detections,
+mean center error fell from 18.26% to 11.30% of crop width. Unwanted
+directions fell from 12 to 7. Group portraits and small areas remain hard.
+
+A separate debug smoke test on a Pixel 6 API 36 Android emulator confirmed
+INT8 inference on the first 40 sampled camera frames. Median synchronous
+analysis time was 5.85 ms, with a 351 ms first frame. This timer covered
+analyzeLumaGrid including inference, excluding sampling and initialization.
+Cold-start stalls on the UI isolate remain a risk.

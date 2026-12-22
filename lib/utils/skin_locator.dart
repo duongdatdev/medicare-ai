@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' show Offset;
 
 import 'skin_network.dart';
+import 'skin_segmenter.dart';
 
 part 'tile_weights.g.dart';
 
@@ -27,6 +28,28 @@ class SkinTileGrid {
 
   void add(int index, int cb, int cr) {
     _uv[index] = cb << 8 | cr;
+  }
+
+  Uint8List? segment(Uint8List luma, SkinSegmenter model) =>
+      model.predict(luma, _uv);
+
+  /// The INT8 sigmoid output has a scale of 1/256. Threshold at 0.25,
+  /// near the validation IoU peak, then reject competing components.
+  static SkinRegion? fromMask(
+    Uint8List probabilities, {
+    required bool circular,
+  }) {
+    const side = 24;
+    if (probabilities.length != side * side) return null;
+    final mask = Uint8List(side * side);
+    var valid = 0;
+    for (var i = 0; i < mask.length; i++) {
+      final x = i % side - 11.5, y = i ~/ side - 11.5;
+      if (circular && x * x + y * y > 144) continue;
+      valid++;
+      if (probabilities[i] >= 64) mask[i] = 1;
+    }
+    return _dominant(mask, valid, side);
   }
 
   /// Tile classes are computed independently, without a position prior.
@@ -70,7 +93,7 @@ class SkinTileGrid {
       input[5] = std(y, y2);
       if (_network.score(input) >= _threshold) mask[cell] = 1;
     }
-    return _dominant(mask, valid);
+    return _dominant(mask, valid, _side);
   }
 
   static const _network = SkinNetwork(
@@ -82,11 +105,12 @@ class SkinTileGrid {
     _intercept,
   );
 
-  static SkinRegion? _dominant(Uint8List mask, int valid) {
-    final queue = Uint8List(_length);
+  static SkinRegion? _dominant(Uint8List mask, int valid, int side) {
+    final third = side ~/ 3;
+    final queue = Uint16List(mask.length);
     var largest = 0, second = 0;
     SkinRegion? result;
-    for (var start = 0; start < _length; start++) {
+    for (var start = 0; start < mask.length; start++) {
       if (mask[start] == 0) continue;
       var tail = 0, sx = 0, sy = 0, core = 0;
       void enqueue(int i) {
@@ -98,29 +122,31 @@ class SkinTileGrid {
       enqueue(start);
       for (var head = 0; head < tail; head++) {
         final i = queue[head];
-        final x = i % _side, y = i ~/ _side;
+        final x = i % side, y = i ~/ side;
         sx += x;
         sy += y;
-        if (x >= 4 && x < 8 && y >= 4 && y < 8) core++;
+        if (x >= third && x < 2 * third && y >= third && y < 2 * third) core++;
         if (x > 0) enqueue(i - 1);
-        if (x + 1 < _side) enqueue(i + 1);
-        if (y > 0) enqueue(i - _side);
-        if (y + 1 < _side) enqueue(i + _side);
+        if (x + 1 < side) enqueue(i + 1);
+        if (y > 0) enqueue(i - side);
+        if (y + 1 < side) enqueue(i + side);
       }
       if (tail > largest) {
         second = largest;
         largest = tail;
-        double normalized(int sum) => 2 * (sum / tail + .5) / _side - 1;
+        double normalized(int sum) => 2 * (sum / tail + .5) / side - 1;
         result = SkinRegion(
           Offset(normalized(sx), normalized(sy)),
           tail / valid,
-          core / 16,
+          core / (third * third),
         );
       } else {
         second = math.max(second, tail);
       }
     }
     // Isolated texture and competing subjects give unreliable directions.
-    return largest >= 6 && largest >= 2 * second ? result : null;
+    return largest >= mask.length ~/ 24 && largest >= 2 * second
+        ? result
+        : null;
   }
 }

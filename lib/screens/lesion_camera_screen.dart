@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../theme/app_colors.dart';
 import '../utils/lesion_frame_analyzer.dart';
+import '../utils/skin_segmenter.dart';
 import '../utils/lesion_guidance.dart';
 import '../utils/lesion_guide_geometry.dart';
 import '../widgets/lesion_camera_widgets.dart';
@@ -79,6 +80,13 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
   Offset? _focusTapPosition;
   Timer? _focusIndicatorTimer;
 
+  SkinSegmenter? _segmenter;
+
+  Future<void> _loadSegmenter() async {
+    final bytes = await SkinSegmenter.load();
+    if (mounted) _segmenter ??= SkinSegmenter.open(bytes);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -100,6 +108,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
 
   @override
   void dispose() {
+    _segmenter?.close();
     WidgetsBinding.instance.removeObserver(this);
     _focusIndicatorTimer?.cancel();
     _cancelStreamWatchdog();
@@ -278,6 +287,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       _controller = initializedController;
       _flashOn = false;
       setState(() => _initializing = false);
+      if (_segmenter == null) unawaited(_loadSegmenter());
       await _startStream();
     } on CameraException catch (e) {
       if (!mounted || generation != _initGeneration) return;
@@ -495,6 +505,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
           grid,
           circularMask: true,
           chroma: chroma,
+          segmenter: _segmenter,
         );
         // Never infer moveCloser from blur or single-spot area on real frames.
         final prevState = _guidanceTracker.state;
@@ -563,7 +574,12 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       final rawBytes = await xfile.readAsBytes();
       final (cropped, analysis) = await compute(
         _processCaptureJob,
-        (rawBytes, _normalizedGuideCropRect(), _orientedPreviewAspect()),
+        (
+          rawBytes,
+          _normalizedGuideCropRect(),
+          _orientedPreviewAspect(),
+          await SkinSegmenter.load(),
+        ),
       );
       if (!mounted) return;
       setState(() {
@@ -1110,9 +1126,13 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
 }
 
 (Uint8List, LesionFrameAnalysis) _processCaptureJob(
-  (Uint8List, Rect, double?) job,
-) => LesionFrameAnalyzer.processCapture(
-  job.$1,
-  previewRect: job.$2,
-  previewAspect: job.$3,
+  (Uint8List, Rect, double?, Uint8List?) job,
+) => SkinSegmenter.scoped(
+  job.$4,
+  (model) => LesionFrameAnalyzer.processCapture(
+    job.$1,
+    previewRect: job.$2,
+    previewAspect: job.$3,
+    segmenter: model,
+  ),
 );

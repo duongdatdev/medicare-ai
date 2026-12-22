@@ -7,6 +7,7 @@ import 'package:image/image.dart' as img;
 import 'lesion_guide_geometry.dart';
 import 'skin_classifier.dart';
 import 'skin_locator.dart';
+import 'skin_segmenter.dart';
 
 enum LightingState { ok, tooDark, tooBright }
 
@@ -37,6 +38,7 @@ class LesionFrameAnalysis {
     required this.centroidOffset,
     this.nudge,
     this.skinRegion,
+    this.segmented = false,
   });
 
   final LightingState lighting;
@@ -48,6 +50,7 @@ class LesionFrameAnalysis {
   final double centroidOffset;
   final CameraNudge? nudge;
   final SkinRegion? skinRegion;
+  final bool segmented;
 
   bool get lightingOk => lighting == LightingState.ok;
   bool get sharpnessOk => sharpness == SharpnessState.ok;
@@ -284,6 +287,7 @@ abstract final class LesionFrameAnalyzer {
   /// too few skin-like pixels are reported as [FramingState.noSubject].
   static LesionFrameAnalysis analyzeLumaGrid(
     Uint8List luma, {
+    SkinSegmenter? segmenter,
     int size = gridSize,
     bool circularMask = false,
     FrameChroma? chroma,
@@ -519,18 +523,20 @@ abstract final class LesionFrameAnalyzer {
     // Edge clutter alone (hair, clothing) is weak evidence of misalignment.
     final edgeDominant =
         outerEdgeMean > centerEdgeMean * 1.65 && outerEdgeMean > 10;
-    final region = size == SkinTileGrid.size
-        ? chroma?.tiles?.locate(luma)
-        : null;
+    final tiles = size == SkinTileGrid.size ? chroma?.tiles : null;
+    final mask = segmenter == null ? null : tiles?.segment(luma, segmenter);
+    final region = mask == null
+        ? tiles?.locate(luma)
+        : SkinTileGrid.fromMask(mask, circular: circularMask);
     // Never override exposure, blur, grid or flat-frame checks. Local evidence
     // can compensate for background in an otherwise well-covered guide.
     final centeredSkin =
         region != null &&
-        region.coverage >= .45 &&
+        region.coverage >= (mask == null ? .45 : .4) &&
         region.coreCoverage >= .75 &&
         region.center.distance < .22 &&
-        chroma!.ratio >= minSkinPixelRatio &&
-        chroma.centralRatio >= .70;
+        chroma!.ratio >= (mask == null ? minSkinPixelRatio : .38) &&
+        chroma.centralRatio >= (mask == null ? .70 : .5);
     // A small island can be normal skin beside the intended spot. Use it
     // to recover a direction when the global check cannot locate skin,
     // without rejecting a frame already supported by the whole-frame MLP.
@@ -573,6 +579,7 @@ abstract final class LesionFrameAnalyzer {
     return LesionFrameAnalysis(
       nudge: nudge,
       skinRegion: region,
+      segmented: mask != null,
       lighting: lighting,
       sharpness: sharpness,
       framing: framing,
@@ -842,6 +849,7 @@ abstract final class LesionFrameAnalyzer {
   /// image remains square. Pass false only to inspect the entire square.
   static LesionFrameAnalysis analyzeImage(
     img.Image image, {
+    SkinSegmenter? segmenter,
     Rect? normalizedRect,
     double guideFraction = 1.0,
     bool circularMask = true,
@@ -889,6 +897,7 @@ abstract final class LesionFrameAnalyzer {
       size: gridSize,
       circularMask: circularMask,
       chroma: samples.features,
+      segmenter: segmenter,
     );
   }
 
@@ -991,6 +1000,7 @@ abstract final class LesionFrameAnalyzer {
   /// compression, so reopening the same bytes yields the same verdict.
   static (Uint8List, LesionFrameAnalysis) prepareJpeg(
     img.Image oriented, {
+    SkinSegmenter? segmenter,
     Rect? normalizedRect,
     bool circularMask = true,
     int maxDimension = 1280,
@@ -1004,7 +1014,11 @@ abstract final class LesionFrameAnalyzer {
     final bytes = img.encodeJpg(cropped, quality: jpegQuality);
     return (
       bytes,
-      analyzeImage(img.decodeJpg(bytes)!, circularMask: circularMask),
+      analyzeImage(
+        img.decodeJpg(bytes)!,
+        circularMask: circularMask,
+        segmenter: segmenter,
+      ),
     );
   }
 
@@ -1013,6 +1027,7 @@ abstract final class LesionFrameAnalyzer {
   /// Pure and isolate-safe; run it with `compute` to keep the UI responsive.
   static (Uint8List, LesionFrameAnalysis) processCapture(
     Uint8List imageBytes, {
+    SkinSegmenter? segmenter,
     Rect? previewRect,
     double? previewAspect,
     bool circularMask = true,
@@ -1034,6 +1049,7 @@ abstract final class LesionFrameAnalyzer {
         : previewRect;
     return prepareJpeg(
       oriented,
+      segmenter: segmenter,
       normalizedRect: rect,
       circularMask: circularMask,
       maxDimension: maxDimension,
