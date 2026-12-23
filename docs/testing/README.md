@@ -29,6 +29,7 @@ Kiểm tra: `curl localhost:3000/` trả `401`, `curl localhost:8000/health` tr�
 
 ```bash
 cd backend && npm run lint && npm test          # unit BE
+cd backend && npm run test:routes  # đối chiếu: mọi route trong controller đều có test e2e chức năng
 cd backend && SEPAY_API_KEY=local-e2e-sepay-key npm run test:e2e  # API e2e, cần BE và AI ở trên đang chạy; thêm AI_LIVE=1 để chạy cả test gọi Gemini (tốn quota)
 ai_service/.venv/bin/python -m pytest ai_service/test_service.py
 flutter analyze && flutter test                  # unit + widget FE
@@ -58,6 +59,7 @@ cd backend && npm run test:cov                   # unit BE + coverage (báo cáo
 | 0 – Chuẩn bị | 2026-12-23 | BE lint sạch (chỉ có warning `no-misused-spread`), unit BE 41/41, pytest 12/12, `flutter analyze` sạch, `flutter test` 144/144. BE và AI service đang chạy trên `dacn_test` (8 migration, admin bootstrap đăng nhập được). |
 | 1 – Hồi quy 3 bản sửa | 2026-12-23 | Đủ bản sửa: unit BE 44/44, e2e 7/7, pytest 12/12, `flutter test` 146/146. Gỡ từng bản sửa: (1) `auth.dto.ts` trước `3a8ca15` thì FIX-05/06 fail 3/7; (2) `ResponsiveCenter` và `main.dart` trước `5dacbe9` thì FIX-08/09 fail 2/3 (FIX-10 vẫn pass, đúng vì đó là chốt chống chừa khoảng hai lần); (3) manifest trước `035a641` thì `check-apk-permissions.sh` báo `MISSING android.permission.INTERNET` (exit 1). |
 | 2 – API e2e (auth, RBAC, booking, doctor) | 2026-12-23 | DB `dacn_test` tạo lại từ đầu (9 migration): `npm run test:e2e` 319/319, chạy liền 3 lần trên cùng DB đều 319/319 (đã sửa `futureDate()` sinh trùng ngày giữa các process, vốn làm test "tối đa 4 bác sĩ" fail ngẫu nhiên), unit BE 48/48, lint sạch. Lỗi tìm được và đã sửa: BUG-02 đến BUG-07. |
+| 3 – API e2e đủ module (thêm billing, thanh toán, admin, tin tức, AI) | 2026-12-23 | DB `dacn_test` tạo lại từ đầu: `npm run test:e2e` 338 pass, 0 fail, 1 skip (chat Gemini, cần `AI_LIVE=1`), chạy liền 2 lần đều vậy; unit BE 73/73; lint sạch; `npm run test:routes` 52/52 route có test chức năng; pytest 12/12; `flutter analyze` sạch; `flutter test` 146/146. Lỗi tìm được và đã sửa: BUG-08 đến BUG-12. |
 
 ## Lỗi tìm được
 
@@ -74,4 +76,4 @@ cd backend && npm run test:cov                   # unit BE + coverage (báo cáo
 | BUG-09 | `PUT /doctor/update/:id` và `PATCH /diseases/:id` nhận `null` (vì `@IsOptional` bỏ qua cả `null`) rồi ghi vào cột NOT NULL, trả 500; sửa bác sĩ còn nhận tên rỗng và tuổi âm | Admin gửi `{"name": null}` khi sửa bác sĩ hoặc bệnh: trả 500 | P2 | `8233214` |
 | BUG-10 | `GET /doctor/report/:appointmentId` (route FE dùng) không kiểm tra bác sĩ phụ trách lịch: bác sĩ nào cũng tải được báo cáo AI (PDF) của bệnh nhân khác | Bác sĩ B gọi `/doctor/report/<id lịch của bác sĩ A>`: trả 200 kèm PDF | P1 (bảo mật) | `b3b138a` |
 | BUG-11 | `POST /ai/chat` không validate `symptoms`: thiếu hoặc rỗng thì BE gọi AI service rồi trả nguyên lỗi 422 của FastAPI dạng chuỗi JSON | Gửi `{}` hoặc `{"symptoms": ""}`: trả 422, `message` là chuỗi JSON của FastAPI | P3 | `0a1e59b` |
-| BUG-12 | Route cũ `DELETE /doctor/delete-shift/:shiftId` nhận id *mẫu ca* nên xóa mọi ngày bác sĩ trực ca đó, mất cả lịch sử tính lương; `POST /doctor/cancel-shift` hủy một ngày bất kỳ của mẫu ca. FE không dùng hai route này | Bác sĩ đăng ký ca sáng 2 ngày rồi gọi `delete-shift/<id ca sáng>`: cả 2 ngày biến mất | P2 | _(commit Bugfix BUG-12)_ |
+| BUG-12 | Route cũ `DELETE /doctor/delete-shift/:shiftId` nhận id *mẫu ca* nên xóa mọi ngày bác sĩ trực ca đó, mất cả lịch sử tính lương; `POST /doctor/cancel-shift` hủy một ngày bất kỳ của mẫu ca. FE không dùng hai route này | Bác sĩ đăng ký ca sáng 2 ngày rồi gọi `delete-shift/<id ca sáng>`: cả 2 ngày biến mất | P2 | `d4b1dca` |

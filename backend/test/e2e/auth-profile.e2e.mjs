@@ -48,6 +48,11 @@ describe('login', () => {
   let patient;
   before(async () => { patient = await createPatient(); });
 
+  it('accepts the issued token on a protected route', async () => {
+    const root = await request('/', { token: patient.accessToken });
+    assert.deepEqual([root.status, root.body], [200, 'Hello World!']);
+  });
+
   it('returns a session for valid credentials', async () => {
     const response = await request('/auth/login', { method: 'POST', body: { email: patient.email, password: patient.password } });
     assert.equal(response.status, 201);
