@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/api.dart';
+import '../services/offline_store.dart';
 import '../theme/app_colors.dart';
 import '../utils/formatters.dart';
 import '../widgets/clinic_widgets.dart';
@@ -24,6 +25,8 @@ class NewsFeedScreen extends StatefulWidget {
 
 class _NewsFeedScreenState extends State<NewsFeedScreen> {
   late Future<List<dynamic>> _news;
+  List<dynamic>? _cachedNews;
+  int _loadId = 0;
 
   @override
   void initState() {
@@ -32,7 +35,20 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
   }
 
   void _load() {
-    _news = Api.instance.list('/news?limit=20');
+    final id = ++_loadId;
+    _cachedNews = null;
+    if (OfflineStore.instance.active) {
+      OfflineStore.instance
+          .cachedList(Api.instance.client, '/news?limit=20')
+          .then((items) {
+            if (mounted && id == _loadId) setState(() => _cachedNews = items);
+          })
+          .catchError((Object _) {});
+    }
+    _news = OfflineStore.instance.readList(
+      Api.instance.client,
+      '/news?limit=20',
+    );
   }
 
   Future<void> _refresh() async {
@@ -50,17 +66,33 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
     return FutureBuilder<List<dynamic>>(
       future: _news,
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        final showingCache =
+            snapshot.connectionState == ConnectionState.waiting &&
+            _cachedNews != null;
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !showingCache) {
           return const Center(child: CircularProgressIndicator());
         }
         if (snapshot.hasError) {
-          return ErrorStateView(
-            message: formatApiError(snapshot.error!),
-            onRetry: () => setState(_load),
-            retryLabel: 'Không tải được tin. Thử lại',
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              _WelcomeHero(
+                name: greetingName,
+                onBookAppointment: widget.onBookAppointment,
+                onOpenAppointments: widget.onOpenAppointments,
+                onOpenProfile: widget.onOpenProfile,
+              ),
+              const SizedBox(height: 20),
+              ErrorStateView(
+                message: formatApiError(snapshot.error!),
+                onRetry: () => setState(_load),
+                retryLabel: 'Không tải được tin. Thử lại',
+              ),
+            ],
           );
         }
-        final items = snapshot.data ?? [];
+        final items = showingCache ? _cachedNews! : snapshot.data ?? [];
         return RefreshIndicator(
           onRefresh: _refresh,
           child: LayoutBuilder(
@@ -75,6 +107,11 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
                     onOpenAppointments: widget.onOpenAppointments,
                     onOpenProfile: widget.onOpenProfile,
                   ),
+                  if (showingCache)
+                    const ClinicBanner(
+                      message: 'Dữ liệu đã lưu • Đang cập nhật',
+                      tone: BadgeTone.info,
+                    ),
                   const SizedBox(height: 20),
                   SectionHeader(
                     title: 'Tin tức phòng khám',
@@ -90,8 +127,7 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
                         child: EmptyStateView(
                           icon: Icons.newspaper_outlined,
                           title: 'Chưa có tin tức mới',
-                          subtitle:
-                              'Các thông báo và bài viết y khoa từ phòng khám sẽ hiển thị tại đây.',
+                          subtitle: 'Các thông báo và bài viết y khoa từ phòng khám sẽ hiển thị tại đây.',
                         ),
                       ),
                     )
@@ -283,10 +319,8 @@ class _NewsCard extends StatelessWidget {
                     '${item['title'] ?? 'Tin tức'}',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      height: 1.3,
-                    ),
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700, height: 1.3),
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -325,7 +359,10 @@ class _NewsCard extends StatelessWidget {
   Widget _imagePlaceholder(BuildContext context) => Container(
     decoration: BoxDecoration(
       gradient: LinearGradient(
-        colors: [AppColors.of(context).primarySoft, AppColors.of(context).secondarySoft],
+        colors: [
+          AppColors.of(context).primarySoft,
+          AppColors.of(context).secondarySoft,
+        ],
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
       ),

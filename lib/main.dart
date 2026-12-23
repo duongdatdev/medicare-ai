@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -12,6 +14,8 @@ import 'screens/news_feed_screen.dart';
 import 'screens/patient_profile_screen.dart';
 import 'screens/register_patient_screen.dart';
 import 'services/api.dart';
+import 'services/appointments.dart';
+import 'services/offline_store.dart';
 import 'services/session.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
@@ -473,16 +477,81 @@ class RoleHome extends StatefulWidget {
   State<RoleHome> createState() => _RoleHomeState();
 }
 
-class _RoleHomeState extends State<RoleHome> {
+class _RoleHomeState extends State<RoleHome> with WidgetsBindingObserver {
   int _tab = 0;
   int _patientAppointmentRevision = 0;
+  int _patientNewsRevision = 0;
   int _adminUnreadCount = 0;
+  Timer? _syncTimer;
+  bool _syncing = false;
 
   @override
   void initState() {
     super.initState();
     if (widget.role == 'admin') {
       _refreshAdminUnread();
+    }
+    if (widget.role == 'patient' && OfflineStore.instance.active) {
+      WidgetsBinding.instance.addObserver(this);
+      unawaited(_prepareOfflineData());
+      unawaited(_syncOffline());
+      _syncTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+        if (WidgetsBinding.instance.lifecycleState ==
+            AppLifecycleState.resumed) {
+          unawaited(_syncOffline());
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _syncTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && widget.role == 'patient') {
+      unawaited(_syncOffline());
+    }
+  }
+
+  Future<void> _prepareOfflineData() async {
+    final service = Appointments();
+    // Seed the lists without blocking login or the home page.
+    try {
+      await service.patientList();
+    } catch (_) {}
+    if (!mounted || !OfflineStore.instance.active) return;
+    try {
+      await service.doctors();
+    } catch (_) {}
+  }
+
+  Future<void> _syncOffline() async {
+    if (_syncing || !OfflineStore.instance.active) return;
+    _syncing = true;
+    try {
+      final store = OfflineStore.instance;
+      final wasOffline = store.offline;
+      final changed = await store.sync(Api.instance.client);
+      if (wasOffline && !changed && store.offline && mounted && store.active) {
+        // Probe using a real, cacheable GET so reconnection refreshes data even with no queued writes.
+        await Appointments().patientList();
+      }
+      if (!mounted || !store.active) return;
+      if (changed || (wasOffline && !store.offline)) {
+        setState(() {
+          _patientAppointmentRevision++;
+          if (wasOffline && !store.offline) _patientNewsRevision++;
+        });
+      }
+    } catch (_) {
+      // The persisted queue stays available for later retry.
+    } finally {
+      _syncing = false;
     }
   }
 
@@ -641,9 +710,28 @@ class _RoleHomeState extends State<RoleHome> {
             const VerticalDivider(width: 1),
           ],
           Expanded(
-            child: ResponsiveCenter(
-              maxWidth: maxWidth,
-              child: _animatedBody(context),
+            child: Column(
+              children: [
+                if (widget.role == 'patient' || widget.role == 'doctor')
+                  ListenableBuilder(
+                    listenable: OfflineStore.instance,
+                    builder: (context, _) => OfflineStore.instance.offline
+                        ? const Padding(
+                            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+                            child: ClinicBanner(
+                              message: 'Ngoại tuyến • Dữ liệu đã lưu có thể chưa cập nhật.',
+                              tone: BadgeTone.warning,
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                Expanded(
+                  child: ResponsiveCenter(
+                    maxWidth: maxWidth,
+                    child: _animatedBody(context),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -726,6 +814,7 @@ class _RoleHomeState extends State<RoleHome> {
     if (widget.role == 'patient') {
       return switch (_tab) {
         0 => NewsFeedScreen(
+          key: ValueKey(_patientNewsRevision),
           onBookAppointment: _openBookAppointment,
           onOpenAppointments: () => _selectTab(1),
           onOpenProfile: () => _selectTab(2),

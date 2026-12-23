@@ -1,20 +1,37 @@
 import 'api.dart';
+import 'offline_store.dart';
 import '../models/appointment.dart';
 
 class Appointments {
   final _api = Api.instance.client;
 
-  Future<List<Appointment>> patientList() async =>
-      _parse(await Api.instance.list('/patient/list-appointment'));
+  Future<List<Appointment>> patientList() async => _parse(
+    await OfflineStore.instance.readList(_api, '/patient/list-appointment'),
+  );
 
   Future<List<Appointment>> doctorList(int status) async => _parse(
-    await Api.instance.list(switch (status) {
+    await OfflineStore.instance.readList(_api, switch (status) {
       0 => '/doctor/list-appointment',
       2 => '/doctor/list-completed',
       _ => '/doctor/list-unAcpappointment',
     }),
     doctor: true,
   );
+
+  Future<List<Appointment>?> cachedAppointments({
+    required bool doctor,
+    required int status,
+  }) async {
+    final path = doctor
+        ? switch (status) {
+            0 => '/doctor/list-appointment',
+            2 => '/doctor/list-completed',
+            _ => '/doctor/list-unAcpappointment',
+          }
+        : '/patient/list-appointment';
+    final values = await OfflineStore.instance.cachedList(_api, path);
+    return values == null ? null : _parse(values, doctor: doctor);
+  }
 
   List<Appointment> _parse(List<dynamic> values, {bool doctor = false}) =>
       values
@@ -26,20 +43,18 @@ class Appointments {
           )
           .toList();
 
-  Future<void> create({
+  Future<BookingResult> create({
     required int doctorId,
     required String apTime,
     required String address,
     String? note,
   }) async {
-    await _api.post(
-      '/patient/create-appointment',
-      data: {
-        'doctorId': doctorId,
-        'apTime': apTime,
-        'address': address,
-        if (note != null && note.isNotEmpty) 'note': note,
-      },
+    return OfflineStore.instance.book(
+      _api,
+      doctorId: doctorId,
+      apTime: apTime,
+      address: address,
+      note: note,
     );
   }
 
@@ -52,10 +67,14 @@ class Appointments {
   }
 
   Future<List<Map<String, dynamic>>> doctors() async =>
-      (await Api.instance.list('/doctor/list')).cast<Map<String, dynamic>>();
+      (await OfflineStore.instance.readList(
+        _api,
+        '/doctor/list',
+      )).cast<Map<String, dynamic>>();
 
   Future<List<String>> availability(int doctorId, DateTime date) async {
-    final response = await _api.get<List<dynamic>>(
+    final response = await OfflineStore.instance.readList(
+      _api,
       '/doctor/availability',
       queryParameters: {
         'doctorId': doctorId,
@@ -63,7 +82,7 @@ class Appointments {
             '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
       },
     );
-    return (response.data ?? []).cast<String>();
+    return response.cast<String>();
   }
 
   Future<void> patientCancel(int id, String reason) async =>

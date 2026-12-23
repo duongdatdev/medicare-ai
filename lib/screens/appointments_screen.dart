@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/appointment.dart';
 import '../services/appointments.dart';
+import '../services/offline_store.dart';
 import '../theme/app_colors.dart';
 import '../utils/formatters.dart';
 import '../widgets/clinic_widgets.dart';
@@ -22,6 +23,9 @@ class AppointmentsScreen extends StatefulWidget {
 class _AppointmentsScreenState extends State<AppointmentsScreen> {
   final _service = Appointments();
   late Future<List<Appointment>> _items;
+  late Future<List<PendingBooking>> _pending;
+  List<Appointment>? _cachedItems;
+  int _reloadId = 0;
   int _doctorStatus = 1;
   _PatientFilter _patientFilter = _PatientFilter.all;
 
@@ -29,9 +33,38 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
   void initState() {
     super.initState();
     _reload();
+    _pending = _readPending();
+    if (!widget.doctor) OfflineStore.instance.addListener(_pendingChanged);
+  }
+
+  @override
+  void dispose() {
+    if (!widget.doctor) OfflineStore.instance.removeListener(_pendingChanged);
+    super.dispose();
+  }
+
+  Future<List<PendingBooking>> _readPending() =>
+      !widget.doctor && OfflineStore.instance.active
+      ? OfflineStore.instance.pendingBookings()
+      : Future.value(<PendingBooking>[]);
+
+  void _pendingChanged() {
+    if (mounted) setState(() => _pending = _readPending());
   }
 
   void _reload() {
+    final id = ++_reloadId;
+    _cachedItems = null;
+    if (OfflineStore.instance.active) {
+      _service
+          .cachedAppointments(doctor: widget.doctor, status: _doctorStatus)
+          .then((items) {
+            if (mounted && id == _reloadId) {
+              setState(() => _cachedItems = items);
+            }
+          })
+          .catchError((Object _) {});
+    }
     _items = widget.doctor
         ? _service.doctorList(_doctorStatus)
         : _service.patientList();
@@ -99,51 +132,154 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
           ),
         ),
       Expanded(
-        child: FutureBuilder<List<Appointment>>(
-          future: _items,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snapshot.hasError) {
-              return ErrorStateView(
-                message: 'Không tải được danh sách lịch hẹn',
-                onRetry: () => setState(_reload),
-              );
-            }
-            final allItems = snapshot.data ?? [];
-            final items = widget.doctor
-                ? allItems
-                : _applyPatientFilter(allItems);
+        child: FutureBuilder<List<PendingBooking>>(
+          future: _pending,
+          builder: (context, pendingSnapshot) {
+            final pending =
+                !widget.doctor &&
+                    (_patientFilter == _PatientFilter.all ||
+                        _patientFilter == _PatientFilter.pending)
+                ? pendingSnapshot.data ?? <PendingBooking>[]
+                : <PendingBooking>[];
+            return FutureBuilder<List<Appointment>>(
+              future: _items,
+              builder: (context, snapshot) {
+                final showingCache =
+                    snapshot.connectionState == ConnectionState.waiting &&
+                    _cachedItems != null;
+                if (snapshot.connectionState == ConnectionState.waiting &&
+                    pending.isEmpty &&
+                    !showingCache) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError && pending.isEmpty) {
+                  return ErrorStateView(
+                    message: 'Không tải được danh sách lịch hẹn',
+                    onRetry: () => setState(_reload),
+                  );
+                }
+                final allItems = showingCache
+                    ? _cachedItems!
+                    : snapshot.data ?? [];
+                final items = widget.doctor
+                    ? allItems
+                    : _applyPatientFilter(allItems);
 
-            if (items.isEmpty) {
-              return EmptyStateView(
-                icon: Icons.event_note_outlined,
-                title: 'Chưa có lịch hẹn',
-                subtitle: widget.doctor
-                    ? 'Danh sách lịch hẹn thuộc mục này hiện đang trống.'
-                    : 'Nhấn "Đặt lịch" để chọn bác sĩ và khung giờ phù hợp.',
-              );
-            }
-            return RefreshIndicator(
-              onRefresh: _refresh,
-              child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 92),
-                itemCount: items.length,
-                separatorBuilder: (context, index) =>
-                    const SizedBox(height: 12),
-                itemBuilder: (context, index) => _AppointmentCard(
-                  appointment: items[index],
-                  doctor: widget.doctor,
-                  refresh: () => setState(_reload),
-                ),
-              ),
+                if (pendingSnapshot.hasError && !widget.doctor) {
+                  return ErrorStateView(
+                    message: 'Không đọc được yêu cầu đặt lịch trên máy.',
+                    onRetry: _pendingChanged,
+                  );
+                }
+                if (items.isEmpty && pending.isEmpty) {
+                  return EmptyStateView(
+                    icon: Icons.event_note_outlined,
+                    title: 'Chưa có lịch hẹn',
+                    subtitle: widget.doctor
+                        ? 'Danh sách lịch hẹn thuộc mục này hiện đang trống.'
+                        : 'Nhấn "Đặt lịch" để chọn bác sĩ và khung giờ phù hợp.',
+                  );
+                }
+                return RefreshIndicator(
+                  onRefresh: _refresh,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 92),
+                    children: [
+                      if (showingCache)
+                        const ClinicBanner(
+                          message: 'Dữ liệu đã lưu • Đang cập nhật',
+                          tone: BadgeTone.info,
+                        ),
+                      for (final request in pending) ...[
+                        _PendingBookingCard(request: request),
+                        const SizedBox(height: 12),
+                      ],
+                      if (snapshot.hasError)
+                        const ClinicBanner(
+                          message: 'Chưa tải được lịch hẹn từ máy chủ. Các yêu cầu trên máy vẫn được giữ.',
+                          tone: BadgeTone.warning,
+                        ),
+                      for (final appointment in items) ...[
+                        _AppointmentCard(
+                          appointment: appointment,
+                          doctor: widget.doctor,
+                          refresh: () => setState(_reload),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                    ],
+                  ),
+                );
+              },
             );
           },
         ),
       ),
     ],
   );
+}
+
+class _PendingBookingCard extends StatelessWidget {
+  const _PendingBookingCard({required this.request});
+  final PendingBooking request;
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = request.status == PendingBookingStatus.failed;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            StatusBadge(
+              label: failed ? 'Cần chọn lại lịch' : 'Chờ đồng bộ',
+              tone: failed ? BadgeTone.danger : BadgeTone.warning,
+            ),
+            const SizedBox(height: 8),
+            Text('Yêu cầu đặt lịch • Bác sĩ #${request.doctorId}'),
+            Text(formatDateTime(DateTime.tryParse(request.apTime))),
+            Text(request.address),
+            Text(
+              request.error ??
+                  'Chưa phải lịch hẹn được xác nhận. Sẽ gửi khi có kết nối.',
+            ),
+            if (request.canCancel)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () async {
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        title: const Text('Bỏ yêu cầu trên máy?'),
+                        content: const Text(
+                          'Chỉ xóa yêu cầu chưa được chấp nhận, không hủy lịch đã có trên máy chủ.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context, false),
+                            child: const Text('Giữ lại'),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.pop(context, true),
+                            child: const Text('Bỏ yêu cầu'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirmed == true) {
+                      await OfflineStore.instance.cancelPending(request.id);
+                    }
+                  },
+                  child: const Text('Bỏ yêu cầu'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _AppointmentCard extends StatelessWidget {
@@ -209,9 +345,8 @@ class _AppointmentCard extends StatelessWidget {
       refresh();
     } catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(formatApiError(error))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(formatApiError(error))));
       }
     }
   }
@@ -358,7 +493,8 @@ class _AppointmentCard extends StatelessWidget {
                   ],
                 ),
               ),
-              if (appointment.isCanceled && appointment.cancelReason != null) ...[
+              if (appointment.isCanceled &&
+                  appointment.cancelReason != null) ...[
                 const SizedBox(height: 10),
                 ClinicBanner(
                   message: 'Lý do hủy: ${appointment.cancelReason!}',
@@ -376,7 +512,9 @@ class _AppointmentCard extends StatelessWidget {
                 ),
               ],
               if (canCancelOrConfirm ||
-                  (doctor && appointment.status == 0 && !appointment.isCanceled) ||
+                  (doctor &&
+                      appointment.status == 0 &&
+                      !appointment.isCanceled) ||
                   (!doctor &&
                       appointment.status == 2 &&
                       !appointment.isCanceled)) ...[
@@ -461,9 +599,7 @@ class _CancelReasonDialogState extends State<_CancelReasonDialog> {
       controller: _field,
       autofocus: true,
       maxLines: 3,
-      decoration: const InputDecoration(
-        hintText: 'Nhập lý do hủy lịch hẹn...',
-      ),
+      decoration: const InputDecoration(hintText: 'Nhập lý do hủy lịch hẹn...'),
     ),
     actions: [
       TextButton(

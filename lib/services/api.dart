@@ -16,7 +16,9 @@ class Api {
         onRequest: (options, handler) async {
           final prefs = await SharedPreferences.getInstance();
           final token = prefs.getString('accessToken');
-          if (token != null) options.headers['Authorization'] = 'Bearer $token';
+          if (token != null) {
+            options.headers.putIfAbsent('Authorization', () => 'Bearer $token');
+          }
           handler.next(options);
         },
       ),

@@ -78,3 +78,12 @@ The AI route tests run without model weights or a Gemini key. Those files are lo
 ## Reconstructed history
 
 The commit dates in this rewrite are reconstructed sequencing dates from October 20 through November 10, 2026. They record the staged rewrite timeline and do not claim to be the original timestamps of the DACN source changes. Commit messages follow Conventional Commits, and the history stays attributable to the current repository author.
+
+## Offline appointments and cloud synchronization
+
+- Sign in online once and allow the initial lists (appointments, doctors, news) to load.
+- The app stores encrypted list data and booking requests in SQLite, with an account-scoped key held in Android Keystore / iOS Keychain.
+- With connectivity unavailable, previously loaded data remains viewable. A booking can be queued for a desired time; **Chờ đồng bộ** is not a confirmed appointment.
+- Restart the app while offline to verify the request persists. Reconnect while the app is open (or reopen it); it retries the queue using the same request UUID. The API checks current availability and records a booking at most once. A rejected slot requires choosing another time.
+- Account switching does not expose or sync another account's queue. Payment, clinical report submission and other server-only actions still require network access.
+- The backend uses the existing PostgreSQL deployment and migration `1761000000000-AddAppointmentClientRequest`. No Firebase or Supabase service is required by this implementation.

@@ -30,6 +30,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Isolate local offline QA from the installed demo/release data.
+            if (providers.gradleProperty("clinicOfflineQa").orNull == "true") {
+                applicationIdSuffix = ".offlineqa"
+            }
+        }
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.

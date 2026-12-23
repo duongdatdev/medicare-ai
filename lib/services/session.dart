@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'offline_store.dart';
 
 class Session extends ChangeNotifier {
   Session() : _http = Api.instance.client;
@@ -28,6 +29,7 @@ class Session extends ChangeNotifier {
     doctorId = prefs.getInt(_doctorIdKey);
     name = prefs.getString(_nameKey);
     avatarUrl = prefs.getString(_avatarUrlKey);
+    OfflineStore.instance.activate(token, server: _http.options.baseUrl);
     loading = false;
     notifyListeners();
   }
@@ -66,10 +68,12 @@ class Session extends ChangeNotifier {
     }
     token = accessToken;
     role = accountRole;
+    OfflineStore.instance.activate(token, server: _http.options.baseUrl);
     notifyListeners();
   }
 
   Future<void> logout() async {
+    OfflineStore.instance.signOut();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_tokenKey);
     await prefs.remove(_roleKey);
