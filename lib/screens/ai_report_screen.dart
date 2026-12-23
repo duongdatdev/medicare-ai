@@ -8,7 +8,11 @@ import '../models/appointment.dart';
 import '../services/ai_reports.dart';
 import '../theme/app_colors.dart';
 import '../utils/formatters.dart';
+import '../utils/lesion_frame_analyzer.dart';
 import '../widgets/clinic_widgets.dart';
+import '../widgets/lesion_check_widgets.dart';
+import 'lesion_camera_screen.dart';
+import 'lesion_frame_review_screen.dart';
 
 class AiReportScreen extends StatefulWidget {
   const AiReportScreen({required this.appointment, super.key});
@@ -23,11 +27,14 @@ class _AiReportScreenState extends State<AiReportScreen> {
   final _picker = ImagePicker();
   final _ai = AiReports();
   Uint8List? _image;
+  Uint8List? _rawGalleryBytes;
+  LesionFrameAnalysis? _imageAnalysis;
   String _filename = 'symptom.jpg';
   List<Map<String, dynamic>> _imageResults = [];
   List<Map<String, dynamic>> _symptomResults = [];
   Uint8List? _pdf;
   bool _busy = false;
+  bool _showGuide = true;
 
   @override
   void dispose() {
@@ -35,17 +42,60 @@ class _AiReportScreenState extends State<AiReportScreen> {
     super.dispose();
   }
 
-  Future<void> _pick(ImageSource source) async {
-    final file = await _picker.pickImage(source: source, maxWidth: 1280);
-    if (file == null) return;
-    final bytes = await file.readAsBytes();
-    if (mounted) {
-      setState(() {
-        _image = bytes;
-        _filename = file.name;
-        _pdf = null;
-      });
+  Future<void> _pickFromGallery() async {
+    try {
+      final file = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 2048,
+      );
+      if (file == null || !mounted) return;
+      _applyResult(await LesionFrameReviewScreen.reviewPicked(context, file));
+    } on Exception catch (error) {
+      if (!mounted) return;
+      debugPrint('Gallery picker failed: ${error.runtimeType}');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Không thể mở ảnh. Hãy thử lại hoặc chọn ảnh khác.'),
+        ),
+      );
     }
+  }
+
+  Future<void> _reframeGalleryImage() async {
+    final rawBytes = _rawGalleryBytes;
+    if (rawBytes == null || !mounted) return;
+    _applyResult(
+      await LesionFrameReviewScreen.open(
+        context,
+        imageBytes: rawBytes,
+        filename: _filename,
+      ),
+    );
+  }
+
+  Future<void> _openCameraScanner() async {
+    final result = await Navigator.push<LesionImageResult>(
+      context,
+      MaterialPageRoute(builder: (_) => const LesionCameraScreen()),
+    );
+    _applyResult(result);
+  }
+
+  /// Single sink for camera / gallery / re-frame results. Gallery and
+  /// fallback-camera images carry [LesionImageResult.sourceBytes], which
+  /// enables the "Căn lại khung 1:1" re-frame action.
+  void _applyResult(LesionImageResult? result) {
+    if (result == null || !mounted) return;
+    setState(() {
+      _image = result.bytes;
+      _rawGalleryBytes = result.sourceBytes;
+      _imageAnalysis = result.analysis;
+      _filename = result.filename;
+      _imageResults = [];
+      _symptomResults = [];
+      _pdf = null;
+      _showGuide = false;
+    });
   }
 
   Future<void> _submit() async {
@@ -132,22 +182,70 @@ class _AiReportScreenState extends State<AiReportScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const SectionHeader(
+                  SectionHeader(
                     title: '1. Ảnh vùng tổn thương / triệu chứng',
-                    subtitle: 'Chọn ảnh rõ nét để hệ thống AI hỗ trợ phân tích',
-                  ),
-                  const SizedBox(height: 10),
-                  if (_image != null)
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: Image.memory(
-                        _image!,
-                        height: 200,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
+                    subtitle: 'Căn vuông 1:1, đủ sáng và rõ nét để AI phân tích chuẩn hơn',
+                    trailing: TextButton.icon(
+                      onPressed: () =>
+                          setState(() => _showGuide = !_showGuide),
+                      icon: Icon(
+                        _showGuide ? Icons.expand_less : Icons.help_outline,
+                        size: 18,
                       ),
-                    )
-                  else
+                      label: Text(_showGuide ? 'Ẩn hướng dẫn' : 'Hướng dẫn'),
+                    ),
+                  ),
+                  if (_showGuide) ...[
+                    const SizedBox(height: 8),
+                    const LesionGuideTipsCard(compact: true),
+                  ],
+                  const SizedBox(height: 10),
+                  if (_image != null) ...[
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: 260,
+                          maxHeight: 260,
+                        ),
+                        child: AspectRatio(
+                          aspectRatio: 1,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: (_imageAnalysis?.isReady ?? true)
+                                    ? AppColors.successFg
+                                    : AppColors.warningFg,
+                                width: 2.5,
+                              ),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(13.5),
+                              child: Image.memory(
+                                _image!,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (_imageAnalysis != null) ...[
+                      const SizedBox(height: 10),
+                      LesionCheckBadges(analysis: _imageAnalysis),
+                    ],
+                    if (_rawGalleryBytes != null) ...[
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: _busy ? null : _reframeGalleryImage,
+                          icon: const Icon(Icons.crop, size: 18),
+                          label: const Text('Căn lại khung 1:1'),
+                        ),
+                      ),
+                    ],
+                  ] else
                     Container(
                       height: 116,
                       width: double.infinity,
@@ -181,19 +279,15 @@ class _AiReportScreenState extends State<AiReportScreen> {
                     children: [
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed: _busy
-                              ? null
-                              : () => _pick(ImageSource.gallery),
+                          onPressed: _busy ? null : _pickFromGallery,
                           icon: const Icon(Icons.photo_library_outlined),
                           label: const Text('Thư viện'),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _busy
-                              ? null
-                              : () => _pick(ImageSource.camera),
+                        child: FilledButton.tonalIcon(
+                          onPressed: _busy ? null : _openCameraScanner,
                           icon: const Icon(Icons.camera_alt_outlined),
                           label: const Text('Chụp ảnh'),
                         ),
