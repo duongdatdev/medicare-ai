@@ -4,7 +4,7 @@ import { PatientService } from './patient.service.js';
 import { QueryFailedError } from 'typeorm';
 import { isOpenSlot } from '../doctor/availability.js';
 
-vi.mock('../doctor/availability.js', () => ({ isOpenSlot: vi.fn(async () => true) }));
+vi.mock('../doctor/availability.js', async (importOriginal) => ({ ...(await importOriginal<object>()), isOpenSlot: vi.fn(async () => true) }));
 
 describe('PatientService', () => {
   beforeEach(() => { vi.mocked(isOpenSlot).mockClear().mockResolvedValue(true); });
@@ -37,7 +37,7 @@ describe('PatientService', () => {
   });
 
   it('rejects a booked slot as a conflict', async () => {
-    const dbError = new QueryFailedError('INSERT', [], { code: '23505' });
+    const dbError = new QueryFailedError('INSERT', [], { code: '23505', constraint: 'appointment_doctor_slot_active' });
     const appointments = {
       manager: { findOne: vi.fn().mockResolvedValue({ id: 3, name: 'Doctor' }) },
       create: vi.fn((value) => value),

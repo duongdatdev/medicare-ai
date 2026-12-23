@@ -17,7 +17,7 @@ import { Patient } from '../patient/patient.entity.js';
 import { MedicalReport } from '../patient/medical-report.entity.js';
 import { BhytRegistry } from '../billing/bhyt-registry.entity.js';
 import { cardStatus } from '../billing/billing.util.js';
-import { isOpenSlot, openSlots } from './availability.js';
+import { isOpenSlot, openSlots, saveSlot } from './availability.js';
 
 @Injectable()
 export class DoctorService {
@@ -174,7 +174,7 @@ export class DoctorService {
     }
     appointment.apTime = target;
     appointment.rescheduled = true;
-    return this.appointments.save(appointment);
+    return saveSlot(this.appointments.save(appointment));
   }
 
   async getReport(doctorId: number, appointmentId: number) {
@@ -190,11 +190,11 @@ export class DoctorService {
     if (!(await isOpenSlot(this.appointments.manager, doctorId, new Date(apTime)))) {
       throw new ConflictException('Khung giờ không còn trống');
     }
-    return this.appointments.save(this.appointments.create({
+    return saveSlot(this.appointments.save(this.appointments.create({
       apTime: new Date(apTime), confirmDate: new Date(), address, note: note ?? null,
       doctorNote: null, confirmCondition: 0, cancelReason: null, canceledBy: null,
       rescheduled: false, doctorName: doctor.name, patientId, doctorId,
-    }));
+    })));
   }
 
   async completeAppointment(doctorId: number, appointmentId: number, input: CompleteAppointmentDto) {

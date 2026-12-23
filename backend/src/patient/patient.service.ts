@@ -1,13 +1,13 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryFailedError, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { Patient } from './patient.entity.js';
 import { Appointment } from './appointment.entity.js';
 import { CreateAppointmentDto } from './appointment.dto.js';
 import { RescheduleAppointmentDto } from './appointment.dto.js';
 import { BhytService } from '../billing/bhyt.service.js';
 import { Doctor } from '../doctor/doctor.entity.js';
-import { isOpenSlot } from '../doctor/availability.js';
+import { isOpenSlot, saveSlot } from '../doctor/availability.js';
 
 @Injectable()
 export class PatientService {
@@ -53,12 +53,7 @@ export class PatientService {
       patientId,
       doctorId: input.doctorId,
     });
-    return this.appointments.save(appointment).catch((error: unknown) => {
-      if (error instanceof QueryFailedError && (error as QueryFailedError & { driverError?: { code?: string } }).driverError?.code === '23505') {
-        throw new ConflictException('Khung giờ đã được đặt');
-      }
-      throw error;
-    });
+    return saveSlot(this.appointments.save(appointment));
   }
 
   listAppointments(patientId: number) {
@@ -92,6 +87,6 @@ export class PatientService {
     appointment.rescheduled = true;
     if (changes.note !== undefined) appointment.note = changes.note;
     if (appointment.confirmCondition === 0) appointment.confirmCondition = 1;
-    return this.appointments.save(appointment);
+    return saveSlot(this.appointments.save(appointment));
   }
 }

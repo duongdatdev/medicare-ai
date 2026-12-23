@@ -238,6 +238,28 @@ describe('doctor appointment workflow', () => {
     assert.equal(response.status, 409, `${response.status} ${JSON.stringify(response.body)}`);
   });
 
+  it('lets only one of two concurrent re-examinations take a slot', async () => {
+    const { slots } = await openShift(doctor);
+    const body = { patientId: patient.patientId, apTime: slots[5], address: 'E2E clinic' };
+    const responses = await Promise.all([1, 2].map(() => request('/doctor/re-examination', { method: 'POST', token: doctor.accessToken, body })));
+    assert.deepEqual(responses.map((item) => item.status).sort((a, b) => a - b), [201, 409], JSON.stringify(responses.map((item) => item.body)));
+  });
+
+  it('answers 409 and keeps the appointment when a booking wins the doctor\'s reschedule target', async () => {
+    const { appointment } = await confirmedAppointment(admin, { patient, doctor });
+    const { slots } = await openShift(doctor);
+    const [moved, taken] = await Promise.all([
+      request(`/doctor/reschedule-appointment/${appointment.id}`, { method: 'PUT', token: doctor.accessToken, body: { apTime: slots[6] } }),
+      book(insured, doctor, slots[6]),
+    ]);
+    assert.deepEqual([moved.status, taken.status].sort((a, b) => a - b), moved.status === 200 ? [200, 409] : [201, 409], `${moved.status} ${taken.status}`);
+    if (moved.status === 409) {
+      const detail = (await request(`/doctor/appointment/${appointment.id}`, { token: doctor.accessToken })).body;
+      assert.equal(detail.rescheduled, false);
+      assert.equal(new Date(detail.apTime).toISOString(), new Date(appointment.apTime).toISOString());
+    }
+  });
+
   it('refuses a re-examination outside the doctor\'s shifts with 409', async () => {
     const { date } = await openShift(doctor);
     const response = await request('/doctor/re-examination', {

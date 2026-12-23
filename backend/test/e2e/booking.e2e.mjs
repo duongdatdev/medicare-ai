@@ -94,6 +94,21 @@ describe('booking', () => {
     assert.equal(response.status, 409);
   });
 
+  it('lets only one of a reschedule and a booking racing for a slot win, leaving the loser unchanged', async () => {
+    const race = await openShift(doctor);
+    const mine = await book(alice, doctor, race.slots[0]);
+    const [moved, taken] = await Promise.all([
+      request(`/patient/reschedule-appointment/${mine.body.id}`, { method: 'PUT', token: alice.accessToken, body: { apTime: race.slots[1] } }),
+      book(bob, doctor, race.slots[1]),
+    ]);
+    assert.deepEqual([moved.status, taken.status].sort((a, b) => a - b), moved.status === 200 ? [200, 409] : [201, 409], `${moved.status} ${taken.status}`);
+    if (moved.status === 409) {
+      const detail = (await request(`/patient/appointment/${mine.body.id}`, { token: alice.accessToken })).body;
+      assert.equal(detail.rescheduled, false);
+      assert.equal(new Date(detail.apTime).toISOString(), race.slots[0]);
+    }
+  });
+
   it('keeps patients out of each other\'s appointments', async () => {
     const other = await openShift(doctor);
     const alices = await book(alice, doctor, other.slots[2]);

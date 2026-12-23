@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DoctorService } from './doctor.service.js';
 import { isOpenSlot } from './availability.js';
 
-vi.mock('./availability.js', () => ({ isOpenSlot: vi.fn(), openSlots: vi.fn() }));
+vi.mock('./availability.js', async (importOriginal) => ({ ...(await importOriginal<object>()), isOpenSlot: vi.fn(), openSlots: vi.fn() }));
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 
 describe('DoctorService availability', () => {
