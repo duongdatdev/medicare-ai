@@ -1,5 +1,6 @@
 // Test data builders. Everything uses *@example.test accounts on the dacn_test database.
 import assert from 'node:assert/strict';
+import { randomInt } from 'node:crypto';
 import { adminToken, request, unique, uniqueCccd } from './client.mjs';
 
 export { adminToken };
@@ -33,12 +34,13 @@ export async function createDoctor(admin) {
   return { ...(await login(email, password)), email, password };
 }
 
-let dayOffset = 0;
-/** A distinct future date (YYYY-MM-DD, Asia/Ho_Chi_Minh) per call, so shifts never collide between runs. */
+// Each test file runs in its own process, so start every process at a random day in a wide range
+// and count up from there: dates stay distinct within a run and practically never collide across runs.
+let day = 30 + randomInt(20000); // ≤ ~55 years ahead, inside the 2099 validity of test BHYT cards
+/** A distinct future date (YYYY-MM-DD, Asia/Ho_Chi_Minh) per call. */
 export function futureDate() {
-  dayOffset += 1;
-  const days = 30 + (Math.floor(Date.now() / 1000) % 3000) + dayOffset;
-  return new Date(Date.now() + days * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+  day += 1;
+  return new Date(Date.now() + day * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
 }
 
 /** Registers a morning shift (07:00–11:00) and returns its date plus the open 30-minute slots. */

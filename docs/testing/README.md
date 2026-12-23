@@ -55,6 +55,7 @@ cd backend && npm run test:cov                   # unit BE + coverage (báo cáo
 |---|---|---|
 | 0 – Chuẩn bị | 2026-12-23 | BE lint sạch (chỉ có warning `no-misused-spread`), unit BE 41/41, pytest 12/12, `flutter analyze` sạch, `flutter test` 144/144. BE và AI service đang chạy trên `dacn_test` (8 migration, admin bootstrap đăng nhập được). |
 | 1 – Hồi quy 3 bản sửa | 2026-12-23 | Đủ bản sửa: unit BE 44/44, e2e 7/7, pytest 12/12, `flutter test` 146/146. Gỡ từng bản sửa: (1) `auth.dto.ts` trước `3a8ca15` thì FIX-05/06 fail 3/7; (2) `ResponsiveCenter` và `main.dart` trước `5dacbe9` thì FIX-08/09 fail 2/3 (FIX-10 vẫn pass, đúng vì đó là chốt chống chừa khoảng hai lần); (3) manifest trước `035a641` thì `check-apk-permissions.sh` báo `MISSING android.permission.INTERNET` (exit 1). |
+| 2 – API e2e (auth, RBAC, booking, doctor) | 2026-12-23 | DB `dacn_test` tạo lại từ đầu (9 migration): `npm run test:e2e` 319/319, chạy liền 3 lần trên cùng DB đều 319/319 (đã sửa `futureDate()` sinh trùng ngày giữa các process, vốn làm test "tối đa 4 bác sĩ" fail ngẫu nhiên), unit BE 48/48, lint sạch. Lỗi tìm được và đã sửa: BUG-02 đến BUG-07. |
 
 ## Lỗi tìm được
 
