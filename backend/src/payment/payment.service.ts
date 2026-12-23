@@ -19,24 +19,37 @@ export class PaymentService {
   ) {}
 
   async pay(patientId: number, appointmentId: number, { method }: PayAppointmentDto) {
-    const appointment = await this.appointments.findOneBy({ id: appointmentId });
-    if (!appointment) throw new NotFoundException();
-    if (appointment.patientId !== patientId) throw new ForbiddenException();
-    if (appointment.confirmCondition !== 2 || appointment.payable === null) throw new BadRequestException('Lịch chưa có hóa đơn');
-    if (appointment.paymentStatus === 'paid' || appointment.paymentStatus === 'pending') throw new BadRequestException('Lịch không thể thanh toán lại');
-    if (appointment.payable <= 0) throw new BadRequestException('Không cần thanh toán');
-    let qr: object | undefined;
-    if (method === 'qr') {
-      const bin = this.config.get<string>('PAYMENT_BANK_BIN');
-      const accountNo = this.config.get<string>('PAYMENT_ACCOUNT_NO');
-      if (!bin || !accountNo) throw new ServiceUnavailableException('Chưa cấu hình tài khoản nhận');
-      const content = `DACN${appointment.id}`;
-      qr = { payload: buildVietQr({ bin, accountNo, amount: appointment.payable, content }), bankName: this.config.get('PAYMENT_BANK_NAME', bin), accountNo, accountName: this.config.get('PAYMENT_ACCOUNT_NAME', ''), amount: appointment.payable, content };
-    }
-    appointment.paymentMethod = method;
-    appointment.paymentStatus = 'pending';
-    await this.appointments.save(appointment);
-    return { paymentStatus: 'pending', paymentMethod: method, ...(qr ? { qr } : {}) };
+    return this.appointments.manager.transaction(async (manager) => {
+      const appointment = await manager.findOne(Appointment, { where: { id: appointmentId }, lock: { mode: 'pessimistic_write' } });
+      if (!appointment) throw new NotFoundException();
+      if (appointment.patientId !== patientId) throw new ForbiddenException();
+      if (appointment.confirmCondition !== 2 || appointment.payable === null) throw new BadRequestException('Lịch chưa có hóa đơn');
+      if (appointment.paymentStatus === 'paid' || appointment.paymentStatus === 'pending') throw new BadRequestException('Lịch không thể thanh toán lại');
+      if (appointment.payable <= 0) throw new BadRequestException('Không cần thanh toán');
+      let qr: object | undefined;
+      if (method === 'qr') {
+        const bin = this.config.get<string>('PAYMENT_BANK_BIN');
+        const accountNo = this.config.get<string>('PAYMENT_ACCOUNT_NO');
+        if (!bin || !accountNo) throw new ServiceUnavailableException('Chưa cấu hình tài khoản nhận');
+        // Hold the allocation lock until the selected code is committed.
+        await manager.query("SELECT pg_advisory_xact_lock(hashtext('appointment.paymentCode'))");
+        const [available]: { code: string }[] = await manager.query(`
+          SELECT code FROM (
+            SELECT 'TT' || lpad(n::text, 4, '0') AS code FROM generate_series(0, 9999) AS n
+          ) candidates
+          WHERE NOT EXISTS (SELECT 1 FROM appointment WHERE "paymentCode" = candidates.code)
+          ORDER BY random() LIMIT 1
+        `);
+        if (!available) throw new ServiceUnavailableException('Đã hết mã thanh toán QR');
+        const content = available.code;
+        appointment.paymentCode = content;
+        qr = { payload: buildVietQr({ bin, accountNo, amount: appointment.payable, content }), bankName: this.config.get('PAYMENT_BANK_NAME', bin), accountNo, accountName: this.config.get('PAYMENT_ACCOUNT_NAME', ''), amount: appointment.payable, content };
+      }
+      appointment.paymentMethod = method;
+      appointment.paymentStatus = 'pending';
+      await manager.save(appointment);
+      return { paymentStatus: 'pending', paymentMethod: method, ...(qr ? { qr } : {}) };
+    });
   }
 
   assertWebhookKey(header: string | undefined) {
@@ -56,9 +69,10 @@ export class PaymentService {
         [String(input.id), input.content, input.transferAmount],
       );
       if (!inserted.length) return;
-      const match = input.content.match(/^DACN(\d+)(?:\s|$)/i);
-      const appointment = match
-        ? await manager.findOne(Appointment, { where: { id: Number(match[1]) }, lock: { mode: 'pessimistic_write' } })
+      // Bank memos may wrap a code in other text. Never guess between two codes.
+      const codes = input.content.toUpperCase().match(/\b(?:TT\d{4}|DACN\d+)\b/g);
+      const appointment = codes?.length === 1
+        ? await manager.findOne(Appointment, { where: { paymentCode: codes[0] }, lock: { mode: 'pessimistic_write' } })
         : null;
       if (appointment && appointment.paymentStatus === 'pending' && appointment.paymentMethod === 'qr' && appointment.payable === input.transferAmount) {
         appointment.paymentStatus = 'paid';

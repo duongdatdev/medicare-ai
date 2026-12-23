@@ -204,7 +204,7 @@ void main() {
           'paymentStatus': 'pending',
           'method': 'qr',
           'payable': 240000,
-          'qr': {'payload': 'vietqr-payload', 'content': 'DACN21'},
+          'qr': {'payload': 'vietqr-payload', 'content': 'TT0732'},
         });
       }
       gets++;
@@ -226,12 +226,12 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
-      find.text('Nội dung chuyển khoản: DACN21'),
+      find.text('Nội dung chuyển khoản: TT0732'),
       250,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    expect(find.text('Nội dung chuyển khoản: DACN21'), findsOneWidget);
+    expect(find.text('Nội dung chuyển khoản: TT0732'), findsOneWidget);
     expect(
       adapter.requests.any(
         (r) =>

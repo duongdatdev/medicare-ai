@@ -8,12 +8,12 @@ describe('PaymentService SePay webhook', () => {
     const transactions = { manager: { transaction: (work: (manager: typeof manager) => unknown) => work(manager) } };
     const service = new PaymentService({} as never, {} as never, transactions as never, { get: () => 'secret' } as never);
 
-    await expect(service.handleWebhook({ id: 801, content: 'DACN12', transferAmount: 50000, transferType: 'in' })).resolves.toEqual({ success: true });
+    await expect(service.handleWebhook({ id: 801, content: 'TT0732', transferAmount: 50000, transferType: 'in' })).resolves.toEqual({ success: true });
 
     expect(manager.save).not.toHaveBeenCalled();
   });
 
-  it('marks a matching pending QR payment as paid once', async () => {
+  it.each([['BANK: tt0732.', 'TT0732'], ['DACN12', 'DACN12']])('settles by stored code in %s', async (content, paymentCode) => {
     const appointment = { id: 12, paymentStatus: 'pending', paymentMethod: 'qr', payable: 50000, paidAt: null };
     const manager = {
       query: vi.fn().mockResolvedValue([{ id: 1 }]),
@@ -24,8 +24,9 @@ describe('PaymentService SePay webhook', () => {
     const transactions = { manager: { transaction: (work: (manager: typeof manager) => unknown) => work(manager) } };
     const service = new PaymentService({} as never, {} as never, transactions as never, { get: () => 'secret' } as never);
 
-    await service.handleWebhook({ id: 802, content: 'DACN12', transferAmount: 50000, transferType: 'in' });
+    await service.handleWebhook({ id: 802, content, transferAmount: 50000, transferType: 'in' });
 
+    expect(manager.findOne).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ where: { paymentCode } }));
     expect(appointment.paymentStatus).toBe('paid');
     expect(manager.save).toHaveBeenCalledTimes(2);
   });
@@ -41,7 +42,7 @@ describe('PaymentService SePay webhook', () => {
     const transactions = { manager: { transaction: (work: (manager: typeof manager) => unknown) => work(manager) } };
     const service = new PaymentService({} as never, {} as never, transactions as never, { get: () => 'secret' } as never);
 
-    await service.handleWebhook({ id: 803, content: 'DACN12', transferAmount: 49999, transferType: 'in' });
+    await service.handleWebhook({ id: 803, content: 'TT0732', transferAmount: 49999, transferType: 'in' });
 
     expect(appointment).toMatchObject({ paymentStatus: 'pending', paidAt: null });
     expect(manager.save).toHaveBeenCalledOnce();
@@ -59,5 +60,52 @@ describe('PaymentService SePay webhook', () => {
     const service = new PaymentService({} as never, {} as never, {} as never, { get: () => undefined } as never);
 
     expect(() => service.assertWebhookKey('anything')).toThrow(ServiceUnavailableException);
+  });
+
+  it.each(['TT07321', 'TT123', 'TT1234 TT5678', 'ATT0732'])('flags ambiguous or invalid content %s for review', async (content) => {
+    const manager = {
+      query: vi.fn().mockResolvedValue([{ id: 1 }]),
+      findOne: vi.fn(),
+      create: vi.fn((_entity, value) => value),
+      save: vi.fn(),
+    };
+    const transactions = { manager: { transaction: (work: (m: typeof manager) => unknown) => work(manager) } };
+    const service = new PaymentService({} as never, {} as never, transactions as never, {} as never);
+    await service.handleWebhook({ id: 804, content, transferAmount: 50000, transferType: 'in' });
+    expect(manager.findOne).not.toHaveBeenCalled();
+    expect(manager.save).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ title: 'Giao dịch cần kiểm tra' }));
+  });
+});
+
+describe('PaymentService QR issuance', () => {
+  function setup(available: { code: string }[]) {
+    const appointment = { id: 12, patientId: 7, confirmCondition: 2, paymentStatus: 'unpaid', payable: 50000 };
+    const manager = {
+      findOne: vi.fn().mockResolvedValue(appointment),
+      query: vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce(available),
+      save: vi.fn(),
+    };
+    const repo = { manager: { transaction: (work: (m: typeof manager) => unknown) => work(manager) } };
+    const config = { get: (key: string) => key === 'PAYMENT_BANK_BIN' ? '970422' : '123456789' };
+    return { service: new PaymentService(repo as never, {} as never, {} as never, config as never), manager };
+  }
+
+  it('stores the exact code embedded in the QR, including leading zeros', async () => {
+    const { service, manager } = setup([{ code: 'TT0007' }]);
+    const result = await service.pay(7, 12, { method: 'qr' });
+    expect(result.qr).toMatchObject({ content: 'TT0007', payload: expect.stringContaining('TT0007') });
+    expect(manager.save).toHaveBeenCalledWith(expect.objectContaining({ paymentCode: 'TT0007', paymentStatus: 'pending' }));
+  });
+
+  it('leaves the invoice unpaid when all codes are taken', async () => {
+    const { service, manager } = setup([]);
+    await expect(service.pay(7, 12, { method: 'qr' })).rejects.toThrow(ServiceUnavailableException);
+    expect(manager.save).not.toHaveBeenCalled();
+  });
+
+  it('does not allocate codes for cash', async () => {
+    const { service, manager } = setup([]);
+    await service.pay(7, 12, { method: 'cash' });
+    expect(manager.query).not.toHaveBeenCalled();
   });
 });
