@@ -17,6 +17,7 @@ import { Patient } from '../patient/patient.entity.js';
 import { MedicalReport } from '../patient/medical-report.entity.js';
 import { BhytRegistry } from '../billing/bhyt-registry.entity.js';
 import { cardStatus } from '../billing/billing.util.js';
+import { isOpenSlot, openSlots } from './availability.js';
 
 @Injectable()
 export class DoctorService {
@@ -179,7 +180,7 @@ export class DoctorService {
     if (appointment.doctorId !== doctorId) throw new ForbiddenException();
     if (appointment.confirmCondition !== 0 || appointment.rescheduled || appointment.cancelReason) throw new ConflictException('Lịch không thể đổi giờ');
     const target = new Date(apTime);
-    if (!(await this.availability(doctorId, target.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }))).includes(target.toISOString())) {
+    if (!(await isOpenSlot(this.appointments.manager, doctorId, target))) {
       throw new ConflictException('Khung giờ không còn trống');
     }
     appointment.apTime = target;
@@ -237,26 +238,8 @@ export class DoctorService {
     });
   }
 
-  async availability(doctorId: number, date: string) {
-    const start = new Date(`${date}T00:00:00+07:00`);
-    const end = new Date(start.getTime() + 86400000);
-    const booked = await this.appointments.find({
-      where: { doctorId },
-      select: { apTime: true, cancelReason: true },
-    });
-    const occupied = new Set(
-      booked.filter((item) => !item.cancelReason).map((item) => item.apTime.toISOString()),
-    );
-    const slots: string[] = [];
-    const shifts = await this.assignments.find({ where: { doctorId, status: 'ACTIVE' } });
-    for (const shift of shifts) {
-      const shiftStart = Math.max(start.getTime(), shift.startTime.getTime());
-      const shiftEnd = Math.min(end.getTime(), shift.endTime.getTime());
-      for (let time = shiftStart; time + 30 * 60000 <= shiftEnd; time += 30 * 60000) {
-        const slot = new Date(time);
-        if (!occupied.has(slot.toISOString())) slots.push(slot.toISOString());
-      }
-    }
-    return [...new Set(slots)].sort();
+  availability(doctorId: number, date: string) {
+    return openSlots(this.appointments.manager, doctorId, date);
   }
+
 }
