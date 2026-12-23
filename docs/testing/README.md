@@ -51,3 +51,9 @@ cd backend && npm run test:cov                   # unit BE + coverage (báo cáo
 | Checkpoint | Ngày | Kết quả |
 |---|---|---|
 | 0 – Chuẩn bị | 2026-12-23 | BE lint sạch (chỉ có warning `no-misused-spread`), unit BE 41/41, pytest 12/12, `flutter analyze` sạch, `flutter test` 144/144. BE và AI service đang chạy trên `dacn_test` (8 migration, admin bootstrap đăng nhập được). |
+
+## Lỗi tìm được
+
+| ID | Mô tả | Cách tái hiện | Mức độ | Commit sửa |
+|---|---|---|---|---|
+| BUG-01 (FIX-04) | Tuổi để trống hoặc toàn khoảng trắng bị `@Type(() => Number)` đổi thành `0`, qua được `@IsInt()` | Đăng ký với `age=""` qua multipart: trả 201 với tuổi 0 | P1 | `b73f37a` |
