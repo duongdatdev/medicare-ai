@@ -43,6 +43,8 @@ dependencies:
   camera: ^0.12.2
   image: ^4.13.1
   flutter_litert: 4.5.0
+  confetti: ^0.8.0
+  lottie: 3.8.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -67,6 +69,7 @@ flutter:
 
   assets:
     - assets/images/clinic_logo.png
+    - assets/animations/payment_success.json
     - assets/models/skin_int8.tflite
 
   # To add assets to your application, add an assets section, like this:

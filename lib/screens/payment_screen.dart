@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -6,6 +9,7 @@ import '../services/api.dart';
 import '../theme/app_colors.dart';
 import '../utils/formatters.dart';
 import '../widgets/clinic_widgets.dart';
+import '../widgets/payment_success.dart';
 
 class PaymentScreen extends StatefulWidget {
   const PaymentScreen({required this.appointmentId, super.key});
@@ -22,25 +26,65 @@ class _PaymentScreenState extends State<PaymentScreen> {
   bool _loading = true;
   bool _saving = false;
   String? _error;
+  Timer? _poll;
+  bool _refreshing = false;
+  bool _justPaid = false;
+  bool _visible = true;
+  String? _method;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onHide: () {
+        _visible = false;
+        _poll?.cancel();
+      },
+      onResume: () {
+        _visible = true;
+        if (_paymentStatus == 'pending') _reload();
+      },
+    );
     _reload();
   }
 
+  @override
+  void dispose() {
+    _poll?.cancel();
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
   Future<void> _reload() async {
+    if (!mounted || _refreshing || _justPaid) return;
+    _poll?.cancel();
+    setState(() => _refreshing = true);
     try {
       final response = await Api.instance.client.get<Map<String, dynamic>>(
         '/patient/appointment/${widget.appointmentId}',
+        options: Options(receiveTimeout: const Duration(seconds: 10)),
       );
+      if (!mounted) return;
+      final wasPending = _paymentStatus == 'pending';
       _data = response.data ?? {};
       _paymentStatus = _data['paymentStatus'] as String? ?? _paymentStatus;
+      if (_paymentStatus == 'paid') {
+        _qr = null;
+        _justPaid = wasPending;
+      }
       _error = null;
     } catch (error) {
-      _error = formatApiError(error);
+      if (mounted) _error = formatApiError(error);
+    } finally {
+      _refreshing = false;
+      if (mounted) {
+        setState(() => _loading = false);
+        if (_paymentStatus == 'pending' && _visible) {
+          _poll = Timer(Duration(seconds: _error == null ? 3 : 10), _reload);
+        }
+      }
     }
-    if (mounted) setState(() => _loading = false);
   }
 
   Future<void> _pay(String method) async {
@@ -56,6 +100,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
       final qr = response.data?['qr'] as Map<String, dynamic>?;
       if (mounted) {
         setState(() {
+          _method = method;
           _qr = qr;
           _paymentStatus = response.data?['paymentStatus'] as String?;
         });
@@ -71,6 +116,13 @@ class _PaymentScreenState extends State<PaymentScreen> {
   @override
   Widget build(BuildContext context) {
     final status = _paymentStatus ?? 'unpaid';
+    if (_justPaid) {
+      return PaymentSuccess(
+        amount: (_data['payable'] as num?)?.toInt() ?? 0,
+        method: _data['paymentMethod'] as String? ?? _method,
+        onDone: () => Navigator.of(context).pop(true),
+      );
+    }
     final statusTone = switch (status) {
       'paid' => BadgeTone.success,
       'pending' => BadgeTone.warning,
@@ -153,7 +205,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
                           ),
                           const Divider(),
                           KeyValueRow(
-                            label: 'Cần thanh toán',
+                            label: status == 'paid'
+                                ? 'Đã thanh toán'
+                                : 'Cần thanh toán',
                             value: formatVnd(_data['payable']),
                             bold: true,
                             valueColor: AppColors.of(context).primaryDark,
@@ -162,13 +216,13 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       ),
                     ),
                   ),
-                  if (status == 'paid') ...[
+                  if (status == 'pending' && _qr == null) ...[
                     const SizedBox(height: 14),
                     const ClinicBanner(
-                      message: 'Hóa đơn đã được thanh toán hoàn tất.',
-                      tone: BadgeTone.success,
+                      message: 'Đang chờ xác nhận thanh toán.',
+                      tone: BadgeTone.warning,
                     ),
-                  ] else ...[
+                  ] else if (status == 'unpaid') ...[
                     const SizedBox(height: 16),
                     const SectionHeader(
                       title: 'Chọn phương thức thanh toán',
@@ -176,18 +230,22 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     ),
                     const SizedBox(height: 10),
                     FilledButton.icon(
-                      onPressed: _saving ? null : () => _pay('cash'),
+                      onPressed: _saving || _refreshing
+                          ? null
+                          : () => _pay('cash'),
                       icon: const Icon(Icons.payments_outlined),
                       label: const Text('Thanh toán tiền mặt'),
                     ),
                     const SizedBox(height: 10),
                     OutlinedButton.icon(
-                      onPressed: _saving ? null : () => _pay('qr'),
+                      onPressed: _saving || _refreshing
+                          ? null
+                          : () => _pay('qr'),
                       icon: const Icon(Icons.qr_code_2),
                       label: const Text('Chuyển khoản VietQR'),
                     ),
                   ],
-                  if (_qr != null) ...[
+                  if (status == 'pending' && _qr != null) ...[
                     const SizedBox(height: 16),
                     Card(
                       child: Padding(
@@ -196,8 +254,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                           children: [
                             const SectionHeader(
                               title: 'Quét mã VietQR để thanh toán',
-                              subtitle:
-                                  'Giữ nguyên nội dung chuyển khoản để đối soát tự động',
+                              subtitle: 'Giữ nguyên nội dung chuyển khoản để đối soát tự động',
                             ),
                             const SizedBox(height: 16),
                             Container(
@@ -205,7 +262,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
                               decoration: BoxDecoration(
                                 color: Colors.white,
                                 borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: AppColors.of(context).border),
+                                border: Border.all(
+                                  color: AppColors.of(context).border,
+                                ),
                               ),
                               child: QrImageView(
                                 data: '${_qr!['payload']}',
@@ -252,7 +311,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
                                       'Nội dung chuyển khoản: ${_qr!['content']}',
                                       style: TextStyle(
                                         fontWeight: FontWeight.w700,
-                                        color: AppColors.of(context).primaryDark,
+                                        color: AppColors.of(context)
+                                            .primaryDark,
                                       ),
                                     ),
                                   ),
@@ -293,11 +353,12 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     ClinicBanner(message: _error!, tone: BadgeTone.danger),
                   ],
                   const SizedBox(height: 14),
-                  TextButton.icon(
-                    onPressed: _reload,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Cập nhật trạng thái'),
-                  ),
+                  if (status != 'paid')
+                    TextButton.icon(
+                      onPressed: _saving || _refreshing ? null : _reload,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Cập nhật trạng thái'),
+                    ),
                 ],
               ),
             ),

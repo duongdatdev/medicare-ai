@@ -22,6 +22,8 @@ import 'package:dacn_app/widgets/lesion_check_widgets.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lottie/lottie.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -212,7 +214,11 @@ void main() {
         'total': 300000,
         'insuranceCovered': 60000,
         'payable': 240000,
-        'paymentStatus': gets == 1 ? 'unpaid' : 'pending',
+        'paymentStatus': gets == 1
+            ? 'unpaid'
+            : gets == 2
+            ? 'pending'
+            : 'paid',
       });
     });
     _useAdapter(adapter);
@@ -241,6 +247,34 @@ void main() {
       ),
       isTrue,
     );
+    expect(find.byType(QrImageView), findsOneWidget);
+    expect(find.text('Chuyển khoản VietQR'), findsNothing);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(find.byType(QrImageView), findsNothing);
+    expect(find.text('Nội dung chuyển khoản: TT0732'), findsNothing);
+    expect(find.text('Thanh toán thành công'), findsOneWidget);
+    expect(find.byType(LottieBuilder), findsOneWidget);
+    expect(find.text('Hoàn tất'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 12));
+    expect(gets, 3);
+  });
+
+  testWidgets('paid invoices reopen without replaying the success animation', (
+    tester,
+  ) async {
+    _useAdapter(
+      _StubAdapter((_) => _json({'paymentStatus': 'paid', 'payable': 34000})),
+    );
+    await tester.pumpWidget(
+      const MaterialApp(home: PaymentScreen(appointmentId: 3)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Thanh toán thành công'), findsNothing);
+    expect(find.text('Lịch khám #3'), findsOneWidget);
+    expect(find.byType(LottieBuilder), findsNothing);
+    expect(find.byType(QrImageView), findsNothing);
+    expect(find.text('Cập nhật trạng thái'), findsNothing);
   });
 
   testWidgets('doctor shift form requires choosing a template', (tester) async {
@@ -797,7 +831,9 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
-      await tester.pumpWidget(const MaterialApp(home: RoleHome(role: 'doctor')));
+      await tester.pumpWidget(
+        const MaterialApp(home: RoleHome(role: 'doctor')),
+      );
       await tester.pumpAndSettle();
 
       expect(find.byType(NavigationRail), findsOneWidget);
