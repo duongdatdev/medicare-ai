@@ -199,15 +199,15 @@ class _DoctorShiftsScreenState extends State<DoctorShiftsScreen> {
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
                               color: active
-                                  ? AppColors.primarySoft
-                                  : AppColors.neutralBg,
+                                  ? AppColors.of(context).primarySoft
+                                  : AppColors.of(context).neutralBg,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Icon(
                               Icons.schedule_outlined,
                               color: active
-                                  ? AppColors.primaryDark
-                                  : AppColors.textSecondary,
+                                  ? AppColors.of(context).primaryDark
+                                  : AppColors.of(context).textSecondary,
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -237,16 +237,16 @@ class _DoctorShiftsScreenState extends State<DoctorShiftsScreen> {
                                 const SizedBox(height: 4),
                                 Text(
                                   '$start – $endStr',
-                                  style: const TextStyle(
-                                    color: AppColors.textSecondary,
+                                  style: TextStyle(
+                                    color: AppColors.of(context).textSecondary,
                                     fontSize: 13.5,
                                   ),
                                 ),
                                 if (!active && item['duration'] != null)
                                   Text(
                                     'Thời lượng ghi nhận: ${formatHours(item['duration'])}',
-                                    style: const TextStyle(
-                                      color: AppColors.textMuted,
+                                    style: TextStyle(
+                                      color: AppColors.of(context).textMuted,
                                       fontSize: 12.5,
                                     ),
                                   ),
@@ -257,7 +257,7 @@ class _DoctorShiftsScreenState extends State<DoctorShiftsScreen> {
                             const SizedBox(width: 8),
                             IconButton(
                               tooltip: 'Hủy ca trực',
-                              color: AppColors.dangerFg,
+                              color: AppColors.of(context).dangerFg,
                               icon: const Icon(Icons.event_busy_outlined),
                               onPressed: () =>
                                   _cancel((item['id'] as num).toInt()),

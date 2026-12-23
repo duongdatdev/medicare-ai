@@ -273,9 +273,9 @@ class _AppointmentCard extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           'Mã lịch #${appointment.id}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
-                            color: AppColors.textMuted,
+                            color: AppColors.of(context).textMuted,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -302,17 +302,17 @@ class _AppointmentCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceSubtle,
+                  color: AppColors.of(context).surfaceSubtle,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Column(
                   children: [
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.schedule_outlined,
                           size: 16,
-                          color: AppColors.primary,
+                          color: AppColors.of(context).primary,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -321,9 +321,9 @@ class _AppointmentCard extends StatelessWidget {
                               appointment.time,
                               fallback: 'Chưa có thời gian',
                             ),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimary,
+                              color: AppColors.of(context).textPrimary,
                             ),
                           ),
                         ),
@@ -338,17 +338,17 @@ class _AppointmentCard extends StatelessWidget {
                       const SizedBox(height: 6),
                       Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.location_on_outlined,
                             size: 16,
-                            color: AppColors.textSecondary,
+                            color: AppColors.of(context).textSecondary,
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               appointment.address,
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
+                              style: TextStyle(
+                                color: AppColors.of(context).textSecondary,
                               ),
                             ),
                           ),
@@ -369,8 +369,8 @@ class _AppointmentCard extends StatelessWidget {
                 const SizedBox(height: 10),
                 Text(
                   appointment.note!,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: AppColors.of(context).textSecondary,
                     fontSize: 13.5,
                   ),
                 ),
@@ -407,7 +407,7 @@ class _AppointmentCard extends StatelessWidget {
                     if (canCancelOrConfirm)
                       TextButton.icon(
                         style: TextButton.styleFrom(
-                          foregroundColor: AppColors.dangerFg,
+                          foregroundColor: AppColors.of(context).dangerFg,
                         ),
                         onPressed: () => _act(context, 'cancel'),
                         icon: const Icon(Icons.cancel_outlined, size: 18),

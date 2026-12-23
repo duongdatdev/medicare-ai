@@ -116,8 +116,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
                             const SizedBox(height: 6),
                             Text(
                               'Thẻ BHYT: ${_data['insuranceCardNumber']}',
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
+                              style: TextStyle(
+                                color: AppColors.of(context).textSecondary,
                                 fontSize: 13,
                               ),
                             ),
@@ -149,14 +149,14 @@ class _PaymentScreenState extends State<PaymentScreen> {
                             value: _data['insuranceCovered'] == null
                                 ? '—'
                                 : '-${formatVnd(_data['insuranceCovered'])}',
-                            valueColor: AppColors.successFg,
+                            valueColor: AppColors.of(context).successFg,
                           ),
                           const Divider(),
                           KeyValueRow(
                             label: 'Cần thanh toán',
                             value: formatVnd(_data['payable']),
                             bold: true,
-                            valueColor: AppColors.primaryDark,
+                            valueColor: AppColors.of(context).primaryDark,
                           ),
                         ],
                       ),
@@ -205,7 +205,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                               decoration: BoxDecoration(
                                 color: Colors.white,
                                 borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: AppColors.border),
+                                border: Border.all(color: AppColors.of(context).border),
                               ),
                               child: QrImageView(
                                 data: '${_qr!['payload']}',
@@ -242,7 +242,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                                 vertical: 10,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.primarySoft,
+                                color: AppColors.of(context).primarySoft,
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Row(
@@ -250,9 +250,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
                                   Expanded(
                                     child: Text(
                                       'Nội dung chuyển khoản: ${_qr!['content']}',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontWeight: FontWeight.w700,
-                                        color: AppColors.primaryDark,
+                                        color: AppColors.of(context).primaryDark,
                                       ),
                                     ),
                                   ),
@@ -274,10 +274,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
                                         ),
                                       );
                                     },
-                                    icon: const Icon(
+                                    icon: Icon(
                                       Icons.copy_outlined,
                                       size: 18,
-                                      color: AppColors.primaryDark,
+                                      color: AppColors.of(context).primaryDark,
                                     ),
                                   ),
                                 ],

@@ -89,25 +89,25 @@ class _AdminDiseasesScreenState extends State<AdminDiseasesScreen> {
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
               children: [
                 Card(
-                  color: AppColors.primarySoft,
+                  color: AppColors.of(context).primarySoft,
                   child: ListTile(
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.local_hospital_outlined,
-                      color: AppColors.primaryDark,
+                      color: AppColors.of(context).primaryDark,
                     ),
-                    title: const Text(
+                    title: Text(
                       'Phí khám cơ bản',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
-                        color: AppColors.primaryDark,
+                        color: AppColors.of(context).primaryDark,
                       ),
                     ),
                     trailing: Text(
                       formatVnd(examFee),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 16,
-                        color: AppColors.primaryDark,
+                        color: AppColors.of(context).primaryDark,
                       ),
                     ),
                   ),
@@ -154,9 +154,9 @@ class _AdminDiseasesScreenState extends State<AdminDiseasesScreen> {
             children: [
               Text(
                 formatVnd(item['price']),
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.w700,
-                  color: AppColors.primaryDark,
+                  color: AppColors.of(context).primaryDark,
                 ),
               ),
               StatusBadge(

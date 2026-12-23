@@ -117,8 +117,8 @@ class _AdminPaymentsScreenState extends State<AdminPaymentsScreen> {
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
                               color: _paid
-                                  ? AppColors.successBg
-                                  : AppColors.warningBg,
+                                  ? AppColors.of(context).successBg
+                                  : AppColors.of(context).warningBg,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Icon(
@@ -126,8 +126,8 @@ class _AdminPaymentsScreenState extends State<AdminPaymentsScreen> {
                                   ? Icons.qr_code_2
                                   : Icons.payments_outlined,
                               color: _paid
-                                  ? AppColors.successFg
-                                  : AppColors.warningFg,
+                                  ? AppColors.of(context).successFg
+                                  : AppColors.of(context).warningFg,
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -150,8 +150,8 @@ class _AdminPaymentsScreenState extends State<AdminPaymentsScreen> {
                                   children: [
                                     Text(
                                       paymentMethodLabel(method),
-                                      style: const TextStyle(
-                                        color: AppColors.textSecondary,
+                                      style: TextStyle(
+                                        color: AppColors.of(context).textSecondary,
                                         fontSize: 13,
                                       ),
                                     ),
@@ -172,9 +172,9 @@ class _AdminPaymentsScreenState extends State<AdminPaymentsScreen> {
                             children: [
                               Text(
                                 formatVnd(amount),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.w800,
-                                  color: AppColors.primaryDark,
+                                  color: AppColors.of(context).primaryDark,
                                   fontSize: 15,
                                 ),
                               ),
