@@ -3,6 +3,7 @@
 // Admin credentials come from --dart-define so they never land in the repo:
 //   flutter test integration_test -d <simulator> \
 //     --dart-define=E2E_ADMIN_EMAIL=... --dart-define=E2E_ADMIN_PASSWORD=...
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:dacn_app/main.dart';
@@ -91,7 +92,7 @@ Options auth(String token) =>
     Options(headers: {'Authorization': 'Bearer $token'});
 
 /// Creates a doctor through the admin API and returns its login body plus email.
-Future<Map<String, dynamic>> createDoctor() async {
+Future<Map<String, dynamic>> createDoctor({String? name}) async {
   final email = 'doctor-${unique()}@example.test';
   final created = await backend.post<Map<String, dynamic>>(
     '/doctor/register-admin',
@@ -99,7 +100,7 @@ Future<Map<String, dynamic>> createDoctor() async {
     data: {
       'email': email,
       'password': password,
-      'name': 'IT Doctor ${unique()}',
+      'name': name ?? 'IT Doctor ${unique()}',
       'age': 40,
       'dateOfBirth': '1986-01-01',
       'gender': 'male',
@@ -115,9 +116,65 @@ Future<Map<String, dynamic>> createDoctor() async {
   return {...login.data!, 'email': email};
 }
 
-/// A distinct future date (YYYY-MM-DD) per call, random across runs like the BE fixtures.
-int _day = 30 + Random().nextInt(20000);
-String futureDate() => DateTime.now()
-    .add(Duration(days: _day++))
-    .toIso8601String()
-    .substring(0, 10);
+/// A random bookable day (the booking screen allows up to 180 days ahead), so repeated
+/// runs rarely hit the four-doctors-per-shift cap on the same date.
+DateTime bookableDay() {
+  final now = DateTime.now();
+  return DateTime(now.year, now.month, now.day + 2 + Random().nextInt(160));
+}
+
+String apiDate(DateTime day) => day.toIso8601String().substring(0, 10);
+
+/// Registers the doctor's morning shift (07:00–11:00) on [day].
+Future<void> openShift(Map<String, dynamic> doctor, DateTime day) async {
+  final token = doctor['accessToken'] as String;
+  final templates = await backend.get<List<dynamic>>(
+    '/doctor/shift-templates',
+    options: auth(token),
+  );
+  final morning = templates.data!.cast<Map<String, dynamic>>().firstWhere(
+    (shift) => shift['type'] == 'morning',
+  );
+  final shift = await backend.post<dynamic>(
+    '/doctor/register-shift',
+    options: auth(token),
+    data: {'shiftId': morning['id'], 'date': apiDate(day)},
+  );
+  expect(shift.statusCode, 201, reason: '${shift.data}');
+}
+
+// Smallest valid PNG (1x1 transparent pixel).
+const _png =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
+Future<void> createNews(String title) async {
+  final response = await backend.post<dynamic>(
+    '/news',
+    options: auth(await adminToken()),
+    data: FormData.fromMap({
+      'title': title,
+      'url': 'https://example.test/news',
+      'image': MultipartFile.fromBytes(
+        base64Decode(_png),
+        filename: 'news.png',
+        contentType: DioMediaType('image', 'png'),
+      ),
+    }),
+  );
+  expect(response.statusCode, 201, reason: '${response.data}');
+}
+
+/// Picks [day] in a Material date picker by switching it to text input (en-US format).
+Future<void> pickDate(WidgetTester tester, DateTime day) async {
+  await waitFor(tester, find.byTooltip('Switch to input'));
+  await tester.tap(find.byTooltip('Switch to input'));
+  await tester.pump(const Duration(milliseconds: 300));
+  final mm = day.month.toString().padLeft(2, '0');
+  final dd = day.day.toString().padLeft(2, '0');
+  await tester.enterText(
+    find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)),
+    '$mm/$dd/${day.year}',
+  );
+  await tester.tap(find.text('OK'));
+  await tester.pump(const Duration(milliseconds: 300));
+}
