@@ -21,6 +21,17 @@ describe('admin: doctors', () => {
     assert.equal((await request('/doctor/detail/999999', { token: admin })).status, 404);
   });
 
+  it('saves the gender and birth date the edit form sends (BUG-14)', async () => {
+    const response = await request(`/doctor/update/${doctor.doctorId}`, { method: 'PUT', token: admin, body: { gender: 'female', dateOfBirth: '1980-05-06' } });
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    const detail = await request(`/doctor/detail/${doctor.doctorId}`, { token: admin });
+    assert.equal(detail.body.gender, 'female');
+    assert.equal(new Date(detail.body.dateOfBirth).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }), '1980-05-06');
+    for (const body of [{ gender: 'robot' }, { dateOfBirth: 'not-a-date' }, { gender: null }]) {
+      assert.equal((await request(`/doctor/update/${doctor.doctorId}`, { method: 'PUT', token: admin, body })).status, 400, JSON.stringify(body));
+    }
+  });
+
   it('rejects invalid doctor updates with 400', async () => {
     for (const body of [{ name: null }, { name: '' }, { age: 'abc' }, { age: -1 }, { phone: null }]) {
       const response = await request(`/doctor/update/${doctor.doctorId}`, { method: 'PUT', token: admin, body });

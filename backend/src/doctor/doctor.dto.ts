@@ -22,6 +22,8 @@ export class UpdateDoctorDto {
   @Optional() @IsInt() @Min(0) @Max(150) age?: number;
   @Optional() @IsString() @MinLength(1) phone?: string;
   @Optional() @IsString() @MinLength(1) address?: string;
+  @Optional() @IsIn(['male', 'female', 'other']) gender?: string;
+  @Optional() @IsDateString() dateOfBirth?: string;
 }
 
 export class RegisterShiftDto {
