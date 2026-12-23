@@ -45,3 +45,9 @@ cd backend && npm run test:cov                   # unit BE + coverage (báo cáo
 | news | 38.46% | 18.18% | 50% | 40% |
 | patient | 73.58% | 57.14% | 31.25% | 79.78% |
 | payment | 53.08% | 37.03% | 40% | 60.6% |
+
+## Nhật ký checkpoint
+
+| Checkpoint | Ngày | Kết quả |
+|---|---|---|
+| 0 – Chuẩn bị | 2026-12-23 | BE lint sạch (chỉ có warning `no-misused-spread`), unit BE 41/41, pytest 12/12, `flutter analyze` sạch, `flutter test` 144/144. BE và AI service đang chạy trên `dacn_test` (8 migration, admin bootstrap đăng nhập được). |
