@@ -16,7 +16,9 @@ A clinic appointment, examination, insurance billing, and payment app. The repos
 2. In `backend/`, copy `.env.example` to `.env`, set the database connection, `JWT_SECRET`, and bootstrap admin credentials. Bootstrap credentials must be at least 12 characters. The first API startup creates the admin only when both bootstrap values are configured.
 3. Install and start the API from `backend/` with `npm ci` and `npm run start:dev`. TypeORM runs checked-in migrations at startup. Database synchronization is disabled.
 4. In `ai_service/`, create a virtual environment, install `requirements.txt`, and copy `.env.example` to `.env`. Set `MODEL_PTH` to the supplied Swin V2 checkpoint and configure `GEMINI_API_KEY` for symptom chat. Start the service with `uvicorn ai_service.app:app --host 0.0.0.0 --port 8000` from the repository root.
-5. In the repository root, run `flutter pub get` and `flutter run`. Use `--dart-define=API_BASE=http://<host>:3000` when the API is not on the default client address.
+5. In the repository root, run `flutter pub get` and `flutter run`. Android defaults to `http://10.0.2.2:3000` and other platforms default to `http://localhost:3000`. For a hosted API, create an ignored `api.local.json` at the project root containing `{"API_BASE":"https://api.example.com"}`. Run `flutter run --dart-define-from-file=api.local.json` or `flutter build apk --release --dart-define-from-file=api.local.json`. Only put the public API URL in that file.
+
+The bank demo tools read SSH settings from the ignored `tool/clinic.local.json`, for example `{"HostName":"user@server.example.com","KeyPath":"C:/Users/example/.ssh/id_ed25519","SandboxAccountNo":"0123456789"}`. Keep tokens and private keys out of source control.
 
 The API serves Swagger UI at `http://localhost:3000/api`, health at `/`, and image uploads under `/uploads/`. Configure SePay and VietQR receiving details using the backend environment variables before using real payments. The webhook can be exercised with a simulated request during development.
 

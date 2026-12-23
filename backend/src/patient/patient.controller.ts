@@ -1,7 +1,8 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, Roles } from '../auth/auth.decorators.js';
-import { Appointment } from './appointment.entity.js';
+import { ConfigService } from '@nestjs/config';
+import { invoiceQr } from '../billing/invoice-qr.js';
 import { CancelAppointmentDto, CreateAppointmentDto, RescheduleAppointmentDto } from './appointment.dto.js';
 import { PatientService } from './patient.service.js';
 
@@ -10,7 +11,10 @@ import { PatientService } from './patient.service.js';
 @Roles('patient')
 @Controller('patient')
 export class PatientController {
-  constructor(private readonly patients: PatientService) {}
+  constructor(
+    private readonly patients: PatientService,
+    private readonly config: ConfigService,
+  ) {}
 
   @Get('me') getProfile(@CurrentUser() user: { patientId: number }) {
     return this.patients.getProfile(user.patientId);
@@ -29,8 +33,14 @@ export class PatientController {
     return this.patients.listAppointments(user.patientId);
   }
 
-  @Get('appointment/:id') detail(@CurrentUser() user: { patientId: number }, @Param('id', ParseIntPipe) id: number) {
-    return this.patients.getAppointment(user.patientId, id);
+  @Get('appointment/:id') async detail(@CurrentUser() user: { patientId: number }, @Param('id', ParseIntPipe) id: number) {
+    const appointment = await this.patients.getAppointment(user.patientId, id);
+    if (appointment.paymentStatus === 'pending' && appointment.paymentMethod === 'qr'
+      && !appointment.cancelReason && appointment.paymentCode && appointment.payable && appointment.payable > 0) {
+      const qr = invoiceQr(this.config, appointment.payable, appointment.paymentCode);
+      return { ...appointment, qr: qr ?? null };
+    }
+    return appointment;
   }
 
   @Post('cancel-appointment/:id') cancel(@CurrentUser() user: { patientId: number }, @Param('id', ParseIntPipe) id: number, @Body() input: CancelAppointmentDto) {

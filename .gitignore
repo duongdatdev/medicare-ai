@@ -46,3 +46,8 @@ app.*.map.json
 /android/app/release
 # Widget Preview related
 .widget_preview/
+
+# Local API and SSH settings
+/api.local.json
+/tool/clinic.local.json
+/tool/connect-oracle.cmd

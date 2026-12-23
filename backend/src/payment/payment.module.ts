@@ -5,10 +5,12 @@ import { Notification } from './notification.entity.js';
 import { PaymentController } from './payment.controller.js';
 import { PaymentService } from './payment.service.js';
 import { PaymentTransaction } from './payment-transaction.entity.js';
+import { BankDemoController } from './bank-demo.controller.js';
+import { BankDemoService } from './bank-demo.service.js';
 
 @Module({
   imports: [TypeOrmModule.forFeature([Appointment, Notification, PaymentTransaction])],
-  controllers: [PaymentController],
-  providers: [PaymentService],
+  controllers: [PaymentController, BankDemoController],
+  providers: [PaymentService, BankDemoService],
 })
 export class PaymentModule {}
