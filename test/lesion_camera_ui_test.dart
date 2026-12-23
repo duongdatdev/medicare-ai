@@ -112,7 +112,7 @@ void main() {
     expect(find.text('Tìm nơi sáng hơn'), findsOneWidget);
   });
 
-  test('all 8 guidance states match the exact specification strings', () {
+  test('all guidance states match the exact specification strings', () {
     const expected = <LesionCaptureGuidance, (String, String)>{
       LesionCaptureGuidance.initializing: (
         'Đang mở camera',
@@ -129,6 +129,10 @@ void main() {
       LesionCaptureGuidance.tooBright: (
         'Tránh ánh sáng trực tiếp',
         'Đổi góc để giảm lóa',
+      ),
+      LesionCaptureGuidance.noSkin: (
+        'Chưa nhận diện được vùng da',
+        'Đưa vùng da vào giữa vòng tròn',
       ),
       LesionCaptureGuidance.alignCenter: (
         'Căn vùng da vào giữa',
@@ -182,6 +186,23 @@ void main() {
         }
       }
     }
+  });
+
+  testWidgets('missing skin warns without disabling manual capture', (
+    tester,
+  ) async {
+    var captures = 0;
+    await tester.pumpWidget(
+      _wrapPanel(
+        guidance: LesionCaptureGuidance.noSkin,
+        textScale: 1.3,
+        onCapture: () => captures++,
+      ),
+    );
+    expect(find.text('Chưa nhận diện được vùng da'), findsOneWidget);
+    expect(find.text('Đã khớp khung'), findsNothing);
+    await tester.tap(find.byKey(const Key('lesion_camera_shutter_btn')));
+    expect(captures, 1);
   });
 
   testWidgets('bottom panel touch targets are at least 48x48 and shutter position stays fixed', (
@@ -396,9 +417,14 @@ void main() {
     await settleDecode(tester);
     expect(find.byType(LesionFrameReviewScreen), findsOneWidget);
 
-    await tester.tap(find.text('Dùng ảnh này'));
+    // This smooth, warm-colored graphic passes the legacy color classifier.
+    // The model finds no dominant patch. Confirmation must still be possible.
+    expect(find.text('Dùng ảnh này'), findsNothing);
+    await tester.tap(find.text('Vẫn dùng ảnh này'));
     await tester.pumpAndSettle();
     expect(popped, isNotNull);
+    expect(popped!.analysis.segmented, isTrue);
+    expect(popped!.analysis.framing, FramingState.noSubject);
     expect(popped!.filename, 'gallery_sample.jpg');
     final outImg = img.decodeImage(popped!.bytes)!;
     expect(outImg.width, outImg.height);

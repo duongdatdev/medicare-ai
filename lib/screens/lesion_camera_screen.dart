@@ -510,7 +510,9 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
         // Never infer moveCloser from blur or single-spot area on real frames.
         final prevState = _guidanceTracker.state;
         final previousNudge = _guidanceTracker.nudge;
-        final nextState = _guidanceTracker.addAnalysis(analysis);
+        final nextState = !analysis.segmented && analysis.isReady
+            ? _guidanceTracker.markStreamUnavailable()
+            : _guidanceTracker.addAnalysis(analysis);
         if (nextState != prevState || previousNudge != _guidanceTracker.nudge) {
           setState(() {});
         }

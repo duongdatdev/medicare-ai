@@ -103,6 +103,7 @@ class CircularGuidePainter extends CustomPainter {
         LesionCaptureGuidance.tooDark ||
         LesionCaptureGuidance.tooBright => _BadgeGlyph.light,
         LesionCaptureGuidance.holdSteady => _BadgeGlyph.focus,
+        LesionCaptureGuidance.noSkin ||
         LesionCaptureGuidance.alignCenter => _BadgeGlyph.center,
         LesionCaptureGuidance.initializing ||
         LesionCaptureGuidance.streamUnavailable ||
@@ -483,6 +484,7 @@ class _GuidanceIllustrationPainter extends CustomPainter {
             rayPaint,
           );
         }
+      case LesionCaptureGuidance.noSkin:
       case LesionCaptureGuidance.alignCenter:
         canvas.drawCircle(
           cueCenter,

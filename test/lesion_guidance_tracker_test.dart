@@ -146,7 +146,7 @@ void main() {
           ),
           subjectTooSmall: true,
         ),
-        LesionCaptureGuidance.alignCenter,
+        LesionCaptureGuidance.noSkin,
       );
       expect(
         mapAnalysisToRawGuidance(

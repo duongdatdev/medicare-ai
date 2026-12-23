@@ -6,6 +6,7 @@ import 'package:dacn_app/screens/lesion_camera_screen.dart';
 import 'package:dacn_app/screens/lesion_frame_review_screen.dart';
 import 'package:dacn_app/theme/app_theme.dart';
 import 'package:dacn_app/utils/lesion_frame_analyzer.dart';
+import 'package:dacn_app/utils/skin_segmenter.dart';
 import 'package:dacn_app/widgets/lesion_camera_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -339,7 +340,12 @@ void main() {
     final decoded = img.decodeJpg(saved.bytes)!;
     expect(decoded.width, 300);
     expect(decoded.height, 300);
-    final rechecked = LesionFrameAnalyzer.analyzeImage(decoded);
+    // Replay with the same model used by the gallery worker.
+    expect(reviewed.segmented, isTrue);
+    final model = SkinSegmenter((await SkinSegmenter.load())!);
+    addTearDown(model.close);
+    final rechecked = LesionFrameAnalyzer.analyzeImage(decoded, segmenter: model);
+    expect(rechecked.segmented, isTrue);
     expect(saved.analysis, same(reviewed));
     expect(reviewed.meanLuma, rechecked.meanLuma);
     expect(reviewed.sharpnessScore, rechecked.sharpnessScore);

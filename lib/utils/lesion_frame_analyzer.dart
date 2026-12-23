@@ -86,7 +86,7 @@ class LesionFrameAnalysis {
       return 'Ánh sáng quá gắt — tránh đèn chiếu trực tiếp gây lóa vùng da.';
     }
     if (framing == FramingState.noSubject) {
-      return 'Chưa thấy rõ vùng da trong khung — đưa vùng cần khám vào giữa ô vuông.';
+      return 'Chưa nhận diện được vùng da. Đưa vùng cần chụp vào giữa vòng tròn.';
     }
     if (framing == FramingState.offCenter) {
       return 'Hãy căn vùng da cần chụp vào giữa khung.';
@@ -105,7 +105,7 @@ class LesionFrameAnalysis {
       items.add('Quá chói');
     }
     if (framing == FramingState.noSubject) {
-      items.add('Chưa thấy vùng cần chụp trong khung');
+      items.add('Chưa nhận diện được vùng da');
     } else if (framing == FramingState.offCenter) {
       items.add('Kiểm tra vị trí vùng da trong khung');
     }
@@ -537,9 +537,12 @@ abstract final class LesionFrameAnalyzer {
         region.center.distance < .22 &&
         chroma!.ratio >= (mask == null ? minSkinPixelRatio : .38) &&
         chroma.centralRatio >= (mask == null ? .70 : .5);
-    // A small island can be normal skin beside the intended spot. Use it
-    // to recover a direction when the global check cannot locate skin,
-    // without rejecting a frame already supported by the whole-frame MLP.
+    // Warm materials can pass the whole-frame classifier. When inference
+    // succeeds, require one connected patch covering both guide and core.
+    // A missing runtime still uses the original tile-based review path.
+    final insufficientMask =
+        mask != null &&
+        (region == null || region.coverage < .20 || region.coreCoverage < .25);
     final displacedSkin =
         region != null &&
         region.center.distance > maxCentroidOffset &&
@@ -547,9 +550,10 @@ abstract final class LesionFrameAnalyzer {
     if (_hasGridPattern(luma, size, circularMask) ||
         (stdDev < minSubjectStdDev && centerEdgeMean < 3.0)) {
       framing = FramingState.noSubject;
-    } else if (unlikelySkin && displacedSkin) {
+    } else if ((unlikelySkin || insufficientMask) && displacedSkin) {
       framing = FramingState.offCenter;
-    } else if ((unlikelySkin && !centeredSkin) ||
+    } else if (insufficientMask ||
+        (unlikelySkin && !centeredSkin) ||
         (stdDev > 55 && (halfDifference > 60 || stdDev > 65))) {
       framing = FramingState.noSubject;
     } else if (centroidOffset > maxCentroidOffset ||

@@ -6,6 +6,7 @@ enum LesionCaptureGuidance {
   streamUnavailable,
   tooDark,
   tooBright,
+  noSkin,
   alignCenter,
   holdSteady,
   moveCloser,
@@ -54,6 +55,11 @@ extension LesionCaptureGuidanceX on LesionCaptureGuidance {
       title: 'Tránh ánh sáng trực tiếp',
       subtitle: 'Đổi góc để giảm lóa',
     ),
+    LesionCaptureGuidance.noSkin => const LesionGuidanceDescriptor(
+      tone: LesionGuidanceTone.warning,
+      title: 'Chưa nhận diện được vùng da',
+      subtitle: 'Đưa vùng da vào giữa vòng tròn',
+    ),
     LesionCaptureGuidance.alignCenter => const LesionGuidanceDescriptor(
       tone: LesionGuidanceTone.warning,
       title: 'Căn vùng da vào giữa',
@@ -101,8 +107,10 @@ LesionCaptureGuidance mapAnalysisToRawGuidance(
   if (analysis.lighting == LightingState.tooBright) {
     return LesionCaptureGuidance.tooBright;
   }
-  if (analysis.framing == FramingState.noSubject ||
-      analysis.framing == FramingState.offCenter) {
+  if (analysis.framing == FramingState.noSubject) {
+    return LesionCaptureGuidance.noSkin;
+  }
+  if (analysis.framing == FramingState.offCenter) {
     return LesionCaptureGuidance.alignCenter;
   }
   if (analysis.sharpness == SharpnessState.blurry) {

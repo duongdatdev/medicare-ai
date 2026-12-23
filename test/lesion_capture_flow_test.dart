@@ -20,7 +20,9 @@ Uint8List _encodeTestLesionJpg({required bool ready}) {
         final dy = y - 90;
         final inside = dx * dx + dy * dy <= 34 * 34;
         final v = inside ? 86 + (((x * 3 + y * 5) % 5) * 4) : 168;
-        image.setPixelRgba(x, y, v, v - 8, v - 12, 255);
+        // Give the positive fixture a textured surface and warm chroma.
+        final value = v + (x * 11 + y * 37 + x * y) % 15;
+        image.setPixelRgba(x, y, value, value - 32, value - 50, 255);
       }
     }
   }

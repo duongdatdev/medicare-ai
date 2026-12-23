@@ -257,3 +257,52 @@ INT8 inference on the first 40 sampled camera frames. Median synchronous
 analysis time was 5.85 ms, with a 351 ms first frame. This timer covered
 analyzeLumaGrid including inference, excluding sampling and initialization.
 Cold-start stalls on the UI isolate remain a risk.
+
+## Require skin evidence before showing a green ring
+
+After cfc4277, a successful INT8 prediction must contain a dominant connected
+component covering at least 20% of the guide and 25% of its central third.
+This applies even when the color classifier accepts the frame. Displaced
+patches can still give directional guidance. A missing runtime keeps manual
+capture available and cannot turn the live ring green. Review still has the
+legacy fallback. Existing lighting and blur checks remain active.
+
+Paired JPEG results against cfc4277 with unchanged weights follow. The first
+1,240 baseline decisions come from the previous run with matching SHA-256
+hashes. The two new cohorts were run on both versions.
+
+| Source | Count | Ready before | Ready after |
+| --- | ---: | ---: | ---: |
+| Previous skin close-ups | 840 | 647 | 639 |
+| Previous objects | 400 | 4 | 2 |
+| New wood | 60 | 13 | 3 |
+| New carpet | 30 | 11 | 2 |
+| New fabric | 30 | 4 | 0 |
+| New leather | 30 | 7 | 1 |
+| New painted surfaces | 30 | 6 | 1 |
+| New tile | 30 | 10 | 3 |
+| New wallpaper | 30 | 13 | 6 |
+| New indoor furniture scenes | 60 | 1 | 0 |
+
+The [MINC-2500 split 1 test set](https://huggingface.co/datasets/mcimpoi/minc-2500_split_1)
+provided the 240 material crops. The 60 [COCO val2017](https://cocodataset.org/)
+scenes have no person annotation and a largest instance of chair, couch, bed
+or dining table. Selection used seed 23122026 and duplicate filtering.
+These labels are proxies. The stress set intentionally emphasizes warm
+materials. It does not estimate how often users encounter false positives.
+
+For the previous 1,240 inputs, simulated BGRA/YUV420 accepted 632/629 skin
+images (previously 638/635) and 2/3 objects (previously 5/6). On MINC they
+accepted 9/12 materials (previously 64/65). Review matched the saved JPEG for
+all 1,480 inputs. The 60 furniture controls used the capture path only.
+The stricter gate trades eight fewer ready skin images for fewer incorrect
+green rings. Patterned wallpaper and some wood still pass.
+
+On a Pixel 6 API 36 emulator, an isolated harness replayed the two supplied
+screenshots (floor and door) at three crop radii each, repeating each crop
+for three frames. The previous tracker showed ready on all six. The new
+tracker showed the missing-skin message on all six. JPEG review of the same
+crops produced four missing-subject and two off-center warnings. With an
+additional center crop to 72% of the width, two door JPEGs still passed.
+This tests screenshot replay rather than raw sensor output. No screenshots
+or benchmark photos are distributed.
