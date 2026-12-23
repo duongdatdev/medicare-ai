@@ -188,7 +188,8 @@ export class DoctorService {
     return this.appointments.save(appointment);
   }
 
-  async getReport(appointmentId: number) {
+  async getReport(doctorId: number, appointmentId: number) {
+    await this.getAppointmentDetail(doctorId, appointmentId);
     const report = await this.reports.findOne({ where: { appointment: { id: appointmentId } }, order: { createdAt: 'DESC' } });
     return report?.pdf ?? null;
   }

@@ -102,8 +102,8 @@ export class DoctorController {
 
   @Roles('doctor')
   @Get('report/:appointmentId')
-  async report(@Param('appointmentId', ParseIntPipe) id: number, @Res() response: Response) {
-    const pdf = await this.doctors.getReport(id);
+  async report(@CurrentUser() user: { doctorId: number }, @Param('appointmentId', ParseIntPipe) id: number, @Res() response: Response) {
+    const pdf = await this.doctors.getReport(user.doctorId, id);
     if (!pdf) return response.status(404).end();
     response.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="report-${id}.pdf"` });
     response.end(pdf);
