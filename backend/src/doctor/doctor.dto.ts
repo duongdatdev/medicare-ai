@@ -1,5 +1,5 @@
 import { ArrayNotEmpty, ArrayUnique, IsArray, IsInt } from 'class-validator';
-import { IsEmail, IsIn, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsDateString, IsEmail, IsIn, IsOptional, IsString, MinLength } from 'class-validator';
 
 export class CompleteAppointmentDto {
   @IsArray() @ArrayNotEmpty() @ArrayUnique() @IsInt({ each: true }) diseaseIds: number[];
@@ -25,4 +25,21 @@ export class UpdateDoctorDto {
 
 export class CancelShiftDto {
   @IsInt() shiftId: number;
+}
+
+export class RegisterShiftDto {
+  @IsInt() shiftId: number;
+  @IsDateString() date: string;
+}
+
+export class ConfirmAppointmentDto {
+  @IsOptional() @IsString() note?: string;
+  @IsOptional() @IsDateString() confirmDate?: string;
+}
+
+export class ReExaminationDto {
+  @IsInt() patientId: number;
+  @IsDateString() apTime: string;
+  @IsString() @MinLength(1) address: string;
+  @IsOptional() @IsString() note?: string;
 }

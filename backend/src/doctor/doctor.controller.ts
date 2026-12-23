@@ -2,7 +2,8 @@ import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Query, Put, R
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, Roles } from '../auth/auth.decorators.js';
 import { DoctorService } from './doctor.service.js';
-import { CancelShiftDto, CompleteAppointmentDto, CreateDoctorDto, UpdateDoctorDto } from './doctor.dto.js';
+import { CancelShiftDto, CompleteAppointmentDto, ConfirmAppointmentDto, CreateDoctorDto, ReExaminationDto, RegisterShiftDto, UpdateDoctorDto } from './doctor.dto.js';
+import { CancelAppointmentDto, RescheduleAppointmentDto } from '../patient/appointment.dto.js';
 import type { Response } from 'express';
 
 @ApiTags('doctor')
@@ -67,7 +68,7 @@ export class DoctorController {
 
   @Roles('doctor')
   @Post('register-shift')
-  registerShift(@CurrentUser() user: { doctorId: number }, @Body() input: { shiftId: number; date: string }) {
+  registerShift(@CurrentUser() user: { doctorId: number }, @Body() input: RegisterShiftDto) {
     return this.doctors.registerShift(user.doctorId, input.shiftId, input.date);
   }
 
@@ -110,25 +111,25 @@ export class DoctorController {
 
   @Roles('doctor')
   @Post('confirm-appointment/:id')
-  confirm(@CurrentUser() user: { doctorId: number }, @Param('id', ParseIntPipe) id: number, @Body() body: { note?: string; confirmDate?: string }) {
+  confirm(@CurrentUser() user: { doctorId: number }, @Param('id', ParseIntPipe) id: number, @Body() body: ConfirmAppointmentDto) {
     return this.doctors.confirmAppointment(user.doctorId, id, body.note, body.confirmDate);
   }
 
   @Roles('doctor')
   @Post('cancel-appointment/:id')
-  cancelAppointment(@CurrentUser() user: { doctorId: number }, @Param('id', ParseIntPipe) id: number, @Body() body: { reason: string }) {
+  cancelAppointment(@CurrentUser() user: { doctorId: number }, @Param('id', ParseIntPipe) id: number, @Body() body: CancelAppointmentDto) {
     return this.doctors.cancelAppointment(user.doctorId, id, body.reason);
   }
 
   @Roles('doctor')
   @Put('reschedule-appointment/:id')
-  rescheduleAppointment(@CurrentUser() user: { doctorId: number }, @Param('id', ParseIntPipe) id: number, @Body() body: { apTime: string }) {
+  rescheduleAppointment(@CurrentUser() user: { doctorId: number }, @Param('id', ParseIntPipe) id: number, @Body() body: RescheduleAppointmentDto) {
     return this.doctors.rescheduleAppointment(user.doctorId, id, body.apTime);
   }
 
   @Roles('doctor')
   @Post('re-examination')
-  reExamination(@CurrentUser() user: { doctorId: number }, @Body() body: { patientId: number; apTime: string; address: string; note?: string }) {
+  reExamination(@CurrentUser() user: { doctorId: number }, @Body() body: ReExaminationDto) {
     return this.doctors.reExamination(user.doctorId, body.patientId, body.apTime, body.address, body.note);
   }
 
