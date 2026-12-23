@@ -138,6 +138,7 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
                           const SizedBox(height: 12),
                           DropdownButtonFormField<int>(
                             initialValue: _doctorId,
+                            isExpanded: true,
                             decoration: const InputDecoration(
                               labelText: 'Bác sĩ',
                               prefixIcon: Icon(Icons.medical_services_outlined),
@@ -148,6 +149,7 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
                                   value: (doc['id'] as num).toInt(),
                                   child: Text(
                                     '${doc['name'] ?? doc['doctorName'] ?? 'Bác sĩ'}',
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                             ],
