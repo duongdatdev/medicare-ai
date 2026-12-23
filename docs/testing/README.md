@@ -43,6 +43,19 @@ flutter test integration_test -d <simulator-id> \
 cd backend && npm run test:cov                   # unit BE + coverage (báo cáo HTML ở backend/coverage/)
 ```
 
+## APK để test thủ công trên máy thật
+
+Điện thoại và Mac phải chung một mạng Wi-Fi. Chỉ bản **debug** được gọi HTTP thường tới máy dev (`android/app/src/debug/AndroidManifest.xml`); bản release vẫn chỉ dùng HTTPS.
+
+```bash
+ifconfig en0 | awk '/inet /{print $2}'                           # IP LAN của Mac
+flutter build apk --debug --dart-define=API_BASE=http://<IP của Mac>:3000
+adb install -r build/app/outputs/flutter-apk/app-debug.apk       # hoặc copy APK sang máy rồi mở
+flutter build apk --release && tool/android/check-apk-permissions.sh   # FIX-13: APK release có INTERNET, CAMERA
+```
+
+Các test case cần chạy tay nằm trong [`test-cases.md`](test-cases.md).
+
 ## Coverage baseline (unit BE, 2026-12-23)
 
 Đo bằng `@vitest/coverage-v8` trước khi viết thêm test. Chỉ tính các file mà unit test có import tới. Controller và module chưa có unit test nên không nằm trong số này; phần đó được phủ bằng test API e2e.
