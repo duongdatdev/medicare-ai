@@ -200,7 +200,7 @@ class _WelcomeHero extends StatelessWidget {
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: Colors.white,
-                    foregroundColor: AppColors.of(context).primaryDark,
+                    foregroundColor: AppColors.primaryDark,
                     minimumSize: const Size(0, 40),
                   ),
                   onPressed: onBookAppointment,
