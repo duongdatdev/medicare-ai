@@ -260,6 +260,36 @@ void main() {
     expect(gets, 3);
   });
 
+  testWidgets(
+    'reopening a pending QR shows the original code without another payment request',
+    (tester) async {
+      final adapter = _StubAdapter(
+        (_) => _json({
+          'paymentStatus': 'pending',
+          'paymentMethod': 'qr',
+          'payable': 240000,
+          'qr': {'payload': 'previous-qr', 'content': 'TT0732'},
+        }),
+      );
+      _useAdapter(adapter);
+      await tester.pumpWidget(
+        const MaterialApp(home: PaymentScreen(appointmentId: 21)),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Nội dung chuyển khoản: TT0732'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.byType(QrImageView), findsOneWidget);
+      expect(find.text('Chuyển khoản VietQR'), findsNothing);
+      expect(adapter.requests.single.method, 'GET');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 4));
+      expect(adapter.requests, hasLength(1));
+    },
+  );
+
   testWidgets('paid invoices reopen without replaying the success animation', (
     tester,
   ) async {

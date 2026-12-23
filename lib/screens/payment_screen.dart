@@ -69,10 +69,13 @@ class _PaymentScreenState extends State<PaymentScreen> {
       final wasPending = _paymentStatus == 'pending';
       _data = response.data ?? {};
       _paymentStatus = _data['paymentStatus'] as String? ?? _paymentStatus;
-      if (_paymentStatus == 'paid') {
+      if (_paymentStatus != 'pending' || _data['paymentMethod'] == 'cash') {
         _qr = null;
-        _justPaid = wasPending;
+      } else if (_data.containsKey('qr')) {
+        // Older servers only include the QR in the original payment response.
+        _qr = _data['qr'] as Map<String, dynamic>?;
       }
+      _justPaid = wasPending && _paymentStatus == 'paid';
       _error = null;
     } catch (error) {
       if (mounted) _error = formatApiError(error);
@@ -218,8 +221,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
                   ),
                   if (status == 'pending' && _qr == null) ...[
                     const SizedBox(height: 14),
-                    const ClinicBanner(
-                      message: 'Đang chờ xác nhận thanh toán.',
+                    ClinicBanner(
+                      message: _data['paymentMethod'] == 'qr'
+                          ? 'Chưa tải được mã QR. Hãy thử cập nhật trạng thái.'
+                          : 'Đang chờ xác nhận thanh toán.',
                       tone: BadgeTone.warning,
                     ),
                   ] else if (status == 'unpaid') ...[

@@ -4,7 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { timingSafeEqual } from 'node:crypto';
 import { IsNull, Repository } from 'typeorm';
 import { Appointment } from '../patient/appointment.entity.js';
-import { buildVietQr } from '../billing/vietqr.util.js';
+import { invoiceQr } from '../billing/invoice-qr.js';
 import { Notification } from './notification.entity.js';
 import { PaymentTransaction } from './payment-transaction.entity.js';
 import { PayAppointmentDto, SepayWebhookDto } from './payment.dto.js';
@@ -28,9 +28,6 @@ export class PaymentService {
       if (appointment.payable <= 0) throw new BadRequestException('Không cần thanh toán');
       let qr: object | undefined;
       if (method === 'qr') {
-        const bin = this.config.get<string>('PAYMENT_BANK_BIN');
-        const accountNo = this.config.get<string>('PAYMENT_ACCOUNT_NO');
-        if (!bin || !accountNo) throw new ServiceUnavailableException('Chưa cấu hình tài khoản nhận');
         // Hold the allocation lock until the selected code is committed.
         await manager.query("SELECT pg_advisory_xact_lock(hashtext('appointment.paymentCode'))");
         const [available]: { code: string }[] = await manager.query(`
@@ -43,7 +40,8 @@ export class PaymentService {
         if (!available) throw new ServiceUnavailableException('Đã hết mã thanh toán QR');
         const content = available.code;
         appointment.paymentCode = content;
-        qr = { payload: buildVietQr({ bin, accountNo, amount: appointment.payable, content }), bankName: this.config.get('PAYMENT_BANK_NAME', bin), accountNo, accountName: this.config.get('PAYMENT_ACCOUNT_NAME', ''), amount: appointment.payable, content };
+        qr = invoiceQr(this.config, appointment.payable, content);
+        if (!qr) throw new ServiceUnavailableException('Chưa cấu hình tài khoản nhận');
       }
       appointment.paymentMethod = method;
       appointment.paymentStatus = 'pending';
