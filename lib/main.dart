@@ -693,7 +693,11 @@ class _RoleHomeState extends State<RoleHome> {
           for (final child in previousChildren)
             IgnorePointer(key: child.key, ignoring: true, child: child),
           if (currentChild != null)
-            IgnorePointer(key: currentChild.key, child: currentChild),
+            IgnorePointer(
+              key: currentChild.key,
+              ignoring: false,
+              child: currentChild,
+            ),
         ],
       ),
       transitionBuilder: (child, animation) {
