@@ -1,8 +1,16 @@
 // Shared HTTP helpers for the e2e suites. Run against a local BE on the dacn_test database.
+import { appendFileSync } from 'node:fs';
+import { basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/** Every request is logged as "suite<TAB>METHOD<TAB>/path" so route-coverage.mjs checks what the suites really call. */
+export const requestLog = fileURLToPath(new URL('./.requests.log', import.meta.url));
+const suite = basename(process.argv[1] ?? 'unknown');
 export const baseUrl = process.env.API_BASE_URL ?? 'http://localhost:3000';
 
 /** JSON body by default; pass `form` (FormData) to send multipart like the Flutter app does. */
 export async function request(path, { method = 'GET', token, body, form, headers = {} } = {}) {
+  appendFileSync(requestLog, `${suite}\t${method.toUpperCase()}\t${path.split('?')[0]}\n`);
   const response = await fetch(`${baseUrl}${path}`, {
     method,
     headers: {

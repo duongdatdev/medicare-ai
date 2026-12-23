@@ -1,28 +1,33 @@
-// Lists every controller route and the e2e suites (other than the RBAC sweep) that call it.
-// Exit 1 if a route has no functional test. Run: node test/e2e/route-coverage.mjs
-import { readFileSync, readdirSync } from 'node:fs';
+// Lists every controller route and the e2e suites (other than the RBAC sweep) that called it,
+// matching method and path from the request log written by client.mjs during `npm run test:e2e`.
+// Exit 1 if a route has no functional test. Run: npm run test:e2e && npm run test:routes
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { requestLog } from './client.mjs';
 
-const src = new URL('../../src/', import.meta.url).pathname;
-const e2e = new URL('./', import.meta.url).pathname;
-const controllers = readdirSync(src, { recursive: true }).filter((file) => file.endsWith('.controller.ts'));
+const src = fileURLToPath(new URL('../../src/', import.meta.url));
+if (!existsSync(requestLog)) {
+  console.error('No request log; run `npm run test:e2e` first.');
+  process.exit(1);
+}
+const calls = readFileSync(requestLog, 'utf8').split('\n').filter(Boolean).map((line) => line.split('\t'))
+  .filter(([suite]) => suite !== 'rbac.e2e.mjs');
+
 const routes = [];
-for (const file of controllers) {
+for (const file of readdirSync(src, { recursive: true }).filter((name) => name.endsWith('.controller.ts'))) {
   const code = readFileSync(join(src, file), 'utf8');
   const prefix = code.match(/@Controller\('([^']*)'\)/)?.[1] ?? '';
   for (const [, method, path = ''] of code.matchAll(/@(Get|Post|Put|Patch|Delete)\((?:'([^']*)')?\)/g)) {
     routes.push({ method: method.toUpperCase(), path: `/${[prefix, path].filter(Boolean).join('/')}` });
   }
 }
-const suites = readdirSync(e2e).filter((file) => file.endsWith('.e2e.mjs') && file !== 'rbac.e2e.mjs')
-  .map((file) => ({ file, code: readFileSync(join(e2e, file), 'utf8') + readFileSync(join(e2e, 'fixtures.mjs'), 'utf8') }));
 
 let missing = 0;
 for (const route of routes) {
-  // '/doctor/appointment/:id' → match the literal '/doctor/appointment/' followed by an interpolation, a digit or the end of the string.
-  const literal = route.path.replace(/:\w+.*$/, '');
-  const pattern = new RegExp(`['\`]${literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${route.path.includes(':') ? '(\\$\\{|\\d)' : `(['\`?]|\\$\\{)`}`);
-  const hits = suites.filter((suite) => pattern.test(suite.code)).map((suite) => suite.file);
+  // '/doctor/appointment/:id' → ^/doctor/appointment/[^/]+$
+  const pattern = new RegExp(`^${route.path.split('/').map((part) => (part.startsWith(':') ? '[^/]+' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('/')}/?$`);
+  const hits = [...new Set(calls.filter(([, method, path]) => method === route.method && pattern.test(path)).map(([suite]) => suite))];
   if (!hits.length) missing += 1;
   console.log(`${hits.length ? '✔' : '✖'} ${route.method.padEnd(6)} ${route.path.padEnd(42)} ${hits.join(', ')}`);
 }

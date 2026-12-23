@@ -4,3 +4,4 @@ coverage/
 .env
 *.tsbuildinfo
 uploads/
+test/e2e/.requests.log
