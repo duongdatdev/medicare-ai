@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../theme/app_colors.dart';
@@ -771,10 +772,19 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
 
   @override
   Widget build(BuildContext context) {
-    if (_capturedBytes != null) {
-      return _buildCapturedReview(context);
+    if (_errorMessage != null && _capturedBytes == null) {
+      return _buildLiveScanner(context);
     }
-    return _buildLiveScanner(context);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+      ),
+      child: _capturedBytes != null
+          ? _buildCapturedReview(context)
+          : _buildLiveScanner(context),
+    );
   }
 
   Widget _buildLiveScanner(BuildContext context) {

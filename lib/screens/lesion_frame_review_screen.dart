@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 
@@ -284,10 +285,11 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
     if (bounds == _preparedBounds) return;
     setState(() => _processing = true);
     try {
-      final (bytes, analysis) = await compute(
-        _prepareCrop,
-        (decoded, rect, await SkinSegmenter.load()),
-      );
+      final (bytes, analysis) = await compute(_prepareCrop, (
+        decoded,
+        rect,
+        await SkinSegmenter.load(),
+      ));
       if (!mounted) return;
       if (_bounds(decoded, _currentNormalizedCrop()) != bounds) {
         _scheduleEvaluate();
@@ -332,6 +334,17 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+      ),
+      child: _buildReview(context),
+    );
+  }
+
+  Widget _buildReview(BuildContext context) {
     final analysis = _prepared?.analysis;
     final frameColor = analysis == null
         ? Colors.white

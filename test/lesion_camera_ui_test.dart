@@ -8,6 +8,7 @@ import 'package:dacn_app/utils/lesion_guide_geometry.dart';
 import 'package:dacn_app/widgets/lesion_camera_widgets.dart';
 import 'package:dacn_app/widgets/lesion_check_widgets.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
@@ -483,6 +484,14 @@ void main() {
         ),
       ),
     );
+    final overlayFinder = find.descendant(
+      of: find.byType(LesionCameraScreen),
+      matching: find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+    );
+    final overlay = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+      overlayFinder.first,
+    );
+    expect(overlay.value.statusBarIconBrightness, Brightness.light);
     final finder = find.byKey(const Key('lesion_camera_header_scrim'));
     final decorated = tester.widget<DecoratedBox>(finder);
     final gradient =
