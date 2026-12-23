@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../theme/app_colors.dart';
 import '../utils/lesion_frame_analyzer.dart';
+import '../utils/lesion_auto_capture.dart';
 import '../utils/skin_segmenter.dart';
 import '../utils/lesion_guidance.dart';
 import '../utils/lesion_guide_geometry.dart';
@@ -55,6 +56,9 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
   static const _bottomCapHeight = 24.0;
 
   final LesionGuidanceTracker _guidanceTracker = LesionGuidanceTracker();
+  final LesionAutoCaptureTracker _autoCapture = LesionAutoCaptureTracker();
+  final Stopwatch _captureClock = Stopwatch()..start();
+  bool _helpOpen = false;
   final ImagePicker _defaultPicker = ImagePicker();
 
   CameraController? _controller;
@@ -111,6 +115,8 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     _segmenter?.close();
     WidgetsBinding.instance.removeObserver(this);
     _focusIndicatorTimer?.cancel();
+    _autoCapture.reset();
+    _captureClock.stop();
     _cancelStreamWatchdog();
     _initGeneration++;
     _disposeController();
@@ -164,6 +170,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       }
       setState(() {
         _guidanceTracker.markStreamUnavailable();
+        _autoCapture.reset();
       });
     });
   }
@@ -176,10 +183,12 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
   void _resetLiveGuidance({bool streamAvailable = true}) {
     _cancelStreamWatchdog();
     _lastAnalyzedAt = DateTime.fromMillisecondsSinceEpoch(0);
+    _autoCapture.reset();
     _guidanceTracker.reset(streamAvailable: streamAvailable);
   }
 
   Future<void> _disposeController() async {
+    _autoCapture.reset();
     _cancelStreamWatchdog();
     final controller = _controller;
     _controller = null;
@@ -237,7 +246,8 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
         orElse: () => cameras.first,
       );
 
-      final formatGroup = (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
+      final formatGroup =
+          (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
           ? ImageFormatGroup.bgra8888
           : ImageFormatGroup.yuv420;
 
@@ -267,7 +277,8 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
         } on CameraException catch (e) {
           lastCameraError = e;
           await candidate.dispose();
-          final denied = e.code.toLowerCase().contains('access') ||
+          final denied =
+              e.code.toLowerCase().contains('access') ||
               e.code.toLowerCase().contains('permission');
           if (denied) rethrow;
           debugPrint(
@@ -291,9 +302,12 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       await _startStream();
     } on CameraException catch (e) {
       if (!mounted || generation != _initGeneration) return;
-      final denied = e.code.toLowerCase().contains('access') ||
+      final denied =
+          e.code.toLowerCase().contains('access') ||
           e.code.toLowerCase().contains('permission');
-      debugPrint('LesionCameraScreen CameraException: ${e.code} ${e.description}');
+      debugPrint(
+        'LesionCameraScreen CameraException: ${e.code} ${e.description}',
+      );
       setState(() {
         _initializing = false;
         _guidanceTracker.markStreamUnavailable();
@@ -308,8 +322,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       setState(() {
         _initializing = false;
         _guidanceTracker.markStreamUnavailable();
-        _errorMessage =
-            'Không thể khởi động camera trực tiếp trên thiết bị này. Bạn có thể dùng Camera hệ thống hoặc chọn ảnh từ Thư viện.';
+        _errorMessage = 'Không thể khởi động camera trực tiếp trên thiết bị này. Bạn có thể dùng Camera hệ thống hoặc chọn ảnh từ Thư viện.';
       });
     } finally {
       if (generation == _initGeneration) {
@@ -340,6 +353,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
   }
 
   Future<void> _stopStream() async {
+    _autoCapture.reset();
     _cancelStreamWatchdog();
     final controller = _controller;
     if (controller == null || !_streaming) return;
@@ -393,7 +407,8 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     if (previewSize == null || previewSize.isEmpty) return null;
     final short = math.min(previewSize.width, previewSize.height);
     final long = math.max(previewSize.width, previewSize.height);
-    final portrait = _previewViewportSize.isEmpty ||
+    final portrait =
+        _previewViewportSize.isEmpty ||
         _previewViewportSize.height >= _previewViewportSize.width;
     return portrait ? short / long : long / short;
   }
@@ -402,6 +417,9 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     final controller = _controller;
     if (!mounted ||
         controller == null ||
+        !_streaming ||
+        _capturing ||
+        _openingExternalPicker ||
         _capturedBytes != null ||
         _analyzingFrame ||
         widget.simulatedGuidance != null) {
@@ -495,8 +513,12 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       }
 
       if (mounted && (grid == null || chroma == null)) {
-        if (_guidanceTracker.state != LesionCaptureGuidance.streamUnavailable) {
-          setState(() => _guidanceTracker.markStreamUnavailable());
+        if (_guidanceTracker.state != LesionCaptureGuidance.streamUnavailable ||
+            _autoCapture.secondsRemaining != null) {
+          setState(() {
+            _guidanceTracker.markStreamUnavailable();
+            _autoCapture.reset();
+          });
         }
         return;
       }
@@ -513,9 +535,22 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
         final nextState = !analysis.segmented && analysis.isReady
             ? _guidanceTracker.markStreamUnavailable()
             : _guidanceTracker.addAnalysis(analysis);
-        if (nextState != prevState || previousNudge != _guidanceTracker.nudge) {
+        final previousCountdown = _autoCapture.secondsRemaining;
+        final captureNow = _autoCapture.observe(
+          ready:
+              analysis.segmented &&
+              analysis.isReady &&
+              nextState == LesionCaptureGuidance.ready &&
+              !_helpOpen &&
+              (ModalRoute.of(context)?.isCurrent ?? false),
+          now: _captureClock.elapsed,
+        );
+        if (nextState != prevState ||
+            previousNudge != _guidanceTracker.nudge ||
+            previousCountdown != _autoCapture.secondsRemaining) {
           setState(() {});
         }
+        if (captureNow) unawaited(_capture());
       }
     } finally {
       _analyzingFrame = false;
@@ -525,6 +560,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
   Future<void> _toggleFlash() async {
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
+    setState(() => _autoCapture.reset());
     final next = !_flashOn;
     try {
       await controller.setFlashMode(next ? FlashMode.torch : FlashMode.off);
@@ -553,7 +589,10 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       rawPreviewSize: previewSize,
     );
 
-    setState(() => _focusTapPosition = local);
+    setState(() {
+      _autoCapture.reset();
+      _focusTapPosition = local;
+    });
     _focusIndicatorTimer?.cancel();
     _focusIndicatorTimer = Timer(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _focusTapPosition = null);
@@ -569,24 +608,33 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     final controller = _controller;
     if (controller == null ||
         !controller.value.isInitialized ||
-        _capturing) {
+        _capturing ||
+        _openingExternalPicker ||
+        _helpOpen ||
+        _capturedBytes != null) {
       return;
     }
 
-    setState(() => _capturing = true);
+    setState(() {
+      _autoCapture.reset();
+      _capturing = true;
+    });
     try {
       await _stopStream();
+      if (!mounted ||
+          !identical(controller, _controller) ||
+          _disposedForLifecycle ||
+          !(ModalRoute.of(context)?.isCurrent ?? false)) {
+        return;
+      }
       final xfile = await controller.takePicture();
       final rawBytes = await xfile.readAsBytes();
-      final (cropped, analysis) = await compute(
-        _processCaptureJob,
-        (
-          rawBytes,
-          _normalizedGuideCropRect(),
-          _orientedPreviewAspect(),
-          await SkinSegmenter.load(),
-        ),
-      );
+      final (cropped, analysis) = await compute(_processCaptureJob, (
+        rawBytes,
+        _normalizedGuideCropRect(),
+        _orientedPreviewAspect(),
+        await SkinSegmenter.load(),
+      ));
       if (!mounted) return;
       setState(() {
         _capturedBytes = cropped;
@@ -594,9 +642,8 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       });
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Chụp ảnh thất bại: $error')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Chụp ảnh thất bại: $error')));
         _resetLiveGuidance();
         await _startStream();
       }
@@ -699,8 +746,13 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     }
   }
 
-  void _openHelp() {
-    showModalBottomSheet<void>(
+  Future<void> _openHelp() async {
+    if (_helpOpen || _capturing) return;
+    setState(() {
+      _helpOpen = true;
+      _autoCapture.reset();
+    });
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.of(context).surface,
@@ -709,6 +761,12 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       ),
       builder: (_) => const LesionCaptureHelpSheet(),
     );
+    if (mounted) {
+      setState(() {
+        _helpOpen = false;
+        _autoCapture.reset();
+      });
+    }
   }
 
   @override
@@ -726,7 +784,9 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     if (_errorMessage != null) return _buildFallbackView(context);
 
     final cameraReady =
-        _controller != null && _controller!.value.isInitialized && !_initializing;
+        _controller != null &&
+        _controller!.value.isInitialized &&
+        !_initializing;
     final previewReady = cameraReady || widget.previewOverride != null;
 
     return Scaffold(
@@ -879,6 +939,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
           // Fixed-slot bottom dark-teal control panel
           LesionCameraBottomPanel(
             guidance: activeGuidance,
+            autoCaptureSeconds: _autoCapture.secondsRemaining,
             nudge:
                 _controller?.description.lensDirection ==
                     CameraLensDirection.back
@@ -919,7 +980,9 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
       return widget.previewOverride!;
     }
     final controller = _controller;
-    if (_initializing || controller == null || !controller.value.isInitialized) {
+    if (_initializing ||
+        controller == null ||
+        !controller.value.isInitialized) {
       return const ColoredBox(color: Colors.black);
     }
 

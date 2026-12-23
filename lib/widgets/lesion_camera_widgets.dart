@@ -581,6 +581,7 @@ class LesionCameraBottomPanel extends StatelessWidget {
     required this.onOpenHelp,
     this.includeTopCorners = false,
     this.nudge,
+    this.autoCaptureSeconds,
     super.key,
   });
 
@@ -588,6 +589,7 @@ class LesionCameraBottomPanel extends StatelessWidget {
   final CameraNudge? nudge;
   final bool capturing;
   final bool captureEnabled;
+  final int? autoCaptureSeconds;
   final VoidCallback? onCapture;
   final VoidCallback? onOpenGallery;
   final VoidCallback? onOpenHelp;
@@ -647,7 +649,10 @@ class LesionCameraBottomPanel extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            descriptor.subtitle,
+                            guidance == LesionCaptureGuidance.ready &&
+                                    autoCaptureSeconds != null
+                                ? 'Giữ yên ${autoCaptureSeconds}s để tự chụp'
+                                : descriptor.subtitle,
                             style: TextStyle(
                               color: Colors.white.withValues(alpha: 0.85),
                               fontSize: 13,
