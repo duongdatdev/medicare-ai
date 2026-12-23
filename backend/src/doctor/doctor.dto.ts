@@ -24,10 +24,6 @@ export class UpdateDoctorDto {
   @Optional() @IsString() @MinLength(1) address?: string;
 }
 
-export class CancelShiftDto {
-  @IsInt() shiftId: number;
-}
-
 export class RegisterShiftDto {
   @IsInt() shiftId: number;
   @IsDateString() date: string;

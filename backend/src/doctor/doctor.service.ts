@@ -72,7 +72,10 @@ export class DoctorService {
     if (!assignment) throw new NotFoundException();
     if (assignment.doctorId !== doctorId) throw new ForbiddenException();
     if (assignment.status !== 'ACTIVE') throw new ConflictException('Ca trực đã hủy');
-    assignment.duration = Math.max(0, Math.min(assignment.endTime.getTime(), Date.now()) - assignment.startTime.getTime()) / 3600000;
+    // Keep the hours already worked: stop the shift now (or at its start, if it has not begun).
+    const stoppedAt = Math.min(Math.max(Date.now(), assignment.startTime.getTime()), assignment.endTime.getTime());
+    assignment.duration = Math.round((stoppedAt - assignment.startTime.getTime()) / 3600000 * 100) / 100;
+    assignment.endTime = new Date(stoppedAt);
     assignment.status = 'CANCELED';
     return this.assignments.save(assignment);
   }
@@ -82,20 +85,6 @@ export class DoctorService {
     if (!assignment) throw new NotFoundException();
     if (assignment.doctorId !== doctorId) throw new ForbiddenException();
     await this.assignments.remove(assignment);
-  }
-
-  async cancelShift(doctorId: number, shiftId: number) {
-    const assignment = await this.assignments.findOneBy({ doctorId, shiftId, status: 'ACTIVE' });
-    if (!assignment) throw new NotFoundException('Không tìm thấy ca trực');
-    const stoppedAt = Math.min(Math.max(Date.now(), assignment.startTime.getTime()), assignment.endTime.getTime());
-    assignment.duration = Math.round(Math.max(0, stoppedAt - assignment.startTime.getTime()) / 3600000 * 100) / 100;
-    assignment.endTime = new Date(stoppedAt);
-    assignment.status = 'CANCELED';
-    return this.assignments.save(assignment);
-  }
-
-  async deleteShift(doctorId: number, shiftId: number) {
-    await this.assignments.delete({ doctorId, shiftId });
   }
 
   async createDoctor(input: CreateDoctorDto) {

@@ -89,6 +89,18 @@ describe('doctor shifts', () => {
     assert.ok(!mine.body.some((item) => item.id === assignment.id));
   });
 
+  it('cannot wipe every date of a shift template through the legacy routes (BUG-12)', async () => {
+    const first = await openShift(doctor);
+    const second = await openShift(doctor);
+    const remove = await request(`/doctor/delete-shift/${first.shiftId}`, { method: 'DELETE', token: doctor.accessToken });
+    const cancel = await request('/doctor/cancel-shift', { method: 'POST', token: doctor.accessToken, body: { shiftId: first.shiftId } });
+    assert.deepEqual([remove.status, cancel.status], [404, 404]);
+    const mine = await request('/doctor/my-shifts', { token: doctor.accessToken });
+    for (const { assignment } of [first, second]) {
+      assert.equal(mine.body.find((item) => item.id === assignment.id)?.status, 'ACTIVE');
+    }
+  });
+
   it('caps a shift at four doctors', async () => {
     const date = futureDate();
     const doctors = [doctor, other, await createDoctor(admin), await createDoctor(admin)];

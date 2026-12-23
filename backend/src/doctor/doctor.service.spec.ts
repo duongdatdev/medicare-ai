@@ -50,11 +50,11 @@ describe('DoctorService availability', () => {
   it('stops a canceled shift at the cancellation time and records worked hours', async () => {
     const startTime = new Date(Date.now() - 90 * 60_000);
     const endTime = new Date(Date.now() + 60 * 60_000);
-    const assignment = { startTime, endTime, status: 'ACTIVE', duration: 0 };
+    const assignment = { id: 9, doctorId: 4, startTime, endTime, status: 'ACTIVE', duration: 0 };
     const assignments = { findOneBy: vi.fn().mockResolvedValue(assignment), save: vi.fn().mockResolvedValue(assignment) };
     const service = new DoctorService({} as never, {} as never, assignments as never, {} as never, {} as never, {} as never, {} as never);
 
-    await service.cancelShift(4, 2);
+    await service.cancelAssignment(4, 9);
 
     expect(assignment.status).toBe('CANCELED');
     expect(assignment.duration).toBeCloseTo(1.5, 1);

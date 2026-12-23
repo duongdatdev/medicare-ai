@@ -31,8 +31,6 @@ export const routes = [
   ['GET', '/doctor/shift-overview', ['doctor', 'admin']],
   ['POST', `/doctor/cancel-assignment/${missing}`, ['doctor']],
   ['DELETE', `/doctor/assignment/${missing}`, ['doctor']],
-  ['POST', '/doctor/cancel-shift', ['doctor'], {}],
-  ['DELETE', `/doctor/delete-shift/${missing}`, ['doctor']],
   ['POST', '/doctor/register-shift', ['doctor'], {}],
   ['GET', '/doctor/list-unAcpappointment', ['doctor']],
   ['GET', '/doctor/list-appointment', ['doctor']],
