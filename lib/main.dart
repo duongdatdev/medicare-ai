@@ -15,13 +15,19 @@ import 'services/api.dart';
 import 'services/session.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
+import 'theme/theme_mode_controller.dart';
 import 'utils/formatters.dart';
 import 'widgets/clinic_widgets.dart';
 
 void main() {
   runApp(
-    ChangeNotifierProvider(
-      create: (_) => Session()..restore(),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => Session()..restore()),
+        ChangeNotifierProvider(
+          create: (_) => ClinicThemeController()..restore(),
+        ),
+      ],
       child: const DacnApp(),
     ),
   );
@@ -31,12 +37,18 @@ class DacnApp extends StatelessWidget {
   const DacnApp({super.key});
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Clinic - Đặt lịch khám',
-    debugShowCheckedModeBanner: false,
-    theme: AppTheme.light(),
-    home: const AuthGate(),
-  );
+  Widget build(BuildContext context) {
+    final mode =
+        context.watch<ClinicThemeController?>()?.mode ?? ThemeMode.system;
+    return MaterialApp(
+      title: 'Clinic - Đặt lịch khám',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: mode,
+      home: const AuthGate(),
+    );
+  }
 }
 
 class AuthGate extends StatelessWidget {
@@ -247,16 +259,18 @@ class _SignInScreenState extends State<SignInScreen> {
           children: [
             Text(
               'Đặt lịch khám',
-              style: Theme.of(
-                context,
-              ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const Align(
+              alignment: Alignment.centerRight,
+              child: ThemeModeSelector(),
             ),
             const SizedBox(height: 4),
             Text(
               'Đăng nhập bằng tài khoản của bạn để tiếp tục',
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: AppColors.of(context).textSecondary),
             ),
             const SizedBox(height: 22),
             TextFormField(
@@ -477,10 +491,12 @@ class _RoleHomeState extends State<RoleHome> {
           ],
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: StatusBadge(label: _roleName, tone: BadgeTone.primary),
-          ),
+          const ThemeModeSelector(compact: true),
+          if (MediaQuery.sizeOf(context).width >= 400)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: StatusBadge(label: _roleName, tone: BadgeTone.primary),
+            ),
           IconButton(
             tooltip: 'Đăng xuất',
             onPressed: session == null ? null : () => session.logout(),
@@ -518,15 +534,16 @@ class _RoleHomeState extends State<RoleHome> {
                                         : 'Clinic',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 14,
                                     ),
                                   ),
                                   Text(
                                     _roleName,
-                                    style: const TextStyle(
-                                      color: AppColors.textSecondary,
+                                    style: TextStyle(
+                                      color: AppColors.of(context)
+                                          .textSecondary,
                                       fontSize: 12,
                                     ),
                                   ),
@@ -554,18 +571,17 @@ class _RoleHomeState extends State<RoleHome> {
             const VerticalDivider(width: 1),
           ],
           Expanded(
-            child: ResponsiveCenter(
-              maxWidth: maxWidth,
-              child: _buildBody(),
-            ),
+            child: ResponsiveCenter(maxWidth: maxWidth, child: _buildBody()),
           ),
         ],
       ),
       bottomNavigationBar: isWide
           ? null
           : Container(
-              decoration: const BoxDecoration(
-                border: Border(top: BorderSide(color: AppColors.border)),
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: AppColors.of(context).border),
+                ),
               ),
               child: NavigationBar(
                 selectedIndex: _tab,
