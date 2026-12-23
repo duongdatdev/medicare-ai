@@ -19,6 +19,9 @@ const adminEmail = String.fromEnvironment('E2E_ADMIN_EMAIL');
 const adminPassword = String.fromEnvironment('E2E_ADMIN_PASSWORD');
 const password = 'e2e-test-password';
 
+/// Same value as the BE's SEPAY_API_KEY (a local fake, see docs/testing/README.md).
+const sepayKey = String.fromEnvironment('E2E_SEPAY_KEY');
+
 /// Talks to the BE directly to arrange data the test is not about.
 final backend = Dio(
   BaseOptions(baseUrl: 'http://localhost:3000', validateStatus: (_) => true),
@@ -182,14 +185,14 @@ Future<void> pickDate(WidgetTester tester, DateTime day) async {
 }
 
 /// Registers and signs in a patient through the API; returns the login body plus credentials.
-Future<Map<String, dynamic>> createPatient() async {
+Future<Map<String, dynamic>> createPatient({String name = 'IT Patient'}) async {
   final email = 'patient-${unique()}@example.test';
   final registered = await backend.post<dynamic>(
     '/auth/register',
     data: {
       'email': email,
       'password': password,
-      'name': 'IT Patient',
+      'name': name,
       'gender': 'other',
       'age': 30,
       'birthDate': '1996-04-05',
@@ -225,3 +228,85 @@ Future<void> showSegment(
   await tapText(tester, other);
   await tapText(tester, segment);
 }
+
+/// Patient books, doctor confirms and completes, patient picks cash: returns the appointment id.
+Future<int> pendingCashBill(
+  Map<String, dynamic> doctor,
+  Map<String, dynamic> patient,
+  int diseaseId,
+) async {
+  // Past every date the API e2e suites use (≤ ~55 years ahead), so the bill sorts first in the
+  // admin's pending list (newest visit first, at most 100 rows).
+  final now = DateTime.now();
+  final day = DateTime(
+    now.year + 60 + Random().nextInt(30),
+    1 + Random().nextInt(12),
+    1 + Random().nextInt(28),
+  );
+  await openShift(doctor, day);
+  final doctorAuth = auth(doctor['accessToken'] as String);
+  final patientAuth = auth(patient['accessToken'] as String);
+  final slots = await backend.get<List<dynamic>>(
+    '/doctor/availability',
+    queryParameters: {'doctorId': doctor['doctorId'], 'date': apiDate(day)},
+    options: patientAuth,
+  );
+  final booked = await backend.post<Map<String, dynamic>>(
+    '/patient/create-appointment',
+    options: patientAuth,
+    data: {
+      'doctorId': doctor['doctorId'],
+      'apTime': slots.data!.first,
+      'address': 'IT clinic',
+    },
+  );
+  final id = booked.data!['id'] as int;
+  for (final (path, data) in [
+    ('/doctor/confirm-appointment/$id', <String, dynamic>{}),
+    (
+      '/doctor/complete/$id',
+      {
+        'diseaseIds': [diseaseId],
+      },
+    ),
+  ]) {
+    final response = await backend.post<dynamic>(
+      path,
+      options: doctorAuth,
+      data: data,
+    );
+    expect(response.statusCode, 201, reason: '$path ${response.data}');
+  }
+  final pay = await backend.post<dynamic>(
+    '/patient/appointment/$id/pay',
+    options: patientAuth,
+    data: {'method': 'cash'},
+  );
+  expect(pay.statusCode, 201, reason: '${pay.data}');
+  return id;
+}
+
+/// The card (row) that contains [text].
+Finder cardWith(String text) => find
+    .ancestor(of: find.textContaining(text), matching: find.byType(Card))
+    .first;
+
+/// Scrolls the vertical list that contains [anchor] until [finder] is built and visible.
+Future<void> scrollTo(
+  WidgetTester tester,
+  Finder finder, {
+  required Finder anchor,
+}) => tester.scrollUntilVisible(
+  finder,
+  300,
+  scrollable: find
+      .ancestor(
+        of: anchor.first,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
+      )
+      .first,
+);
