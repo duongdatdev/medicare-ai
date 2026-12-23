@@ -62,3 +62,4 @@ cd backend && npm run test:cov                   # unit BE + coverage (báo cáo
 |---|---|---|---|---|
 | BUG-01 (FIX-04) | Tuổi để trống hoặc toàn khoảng trắng bị `@Type(() => Number)` đổi thành `0`, qua được `@IsInt()` | Đăng ký với `age=""` qua multipart: trả 201 với tuổi 0 | P1 | `b73f37a` |
 | BUG-02 | Body của `register-shift`, `confirm-appointment`, `cancel-appointment`, `reschedule-appointment`, `re-examination` (doctor) không có DTO: body rỗng gây 500; hủy lịch không có `reason` vẫn trả 201 nhưng lịch không bị hủy | `POST /doctor/register-shift` với `{}` trả 500 | P1 | `97108d4` |
+| BUG-03 | `PUT /patient/me` chỉ lọc tên trường, không kiểm tra kiểu: `age: "abc"` hoặc `age: null` (app gửi `null` khi ô tuổi nhập sai) gây 500; `gender`/`name` nhận giá trị bất kỳ. Trường `avatar` cũng bị bỏ khỏi danh sách được sửa, vì app không dùng và nó cho phép đặt đường dẫn ảnh tùy ý | `PUT /patient/me` với `{"age":"abc"}` trả 500 | P1 | _(commit Bugfix BUG-03)_ |
