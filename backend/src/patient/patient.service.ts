@@ -1,12 +1,13 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryFailedError, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { Patient } from './patient.entity.js';
 import { Appointment } from './appointment.entity.js';
 import { CreateAppointmentDto } from './appointment.dto.js';
 import { RescheduleAppointmentDto } from './appointment.dto.js';
 import { BhytService } from '../billing/bhyt.service.js';
 import { Doctor } from '../doctor/doctor.entity.js';
+import { isOpenSlot, saveSlot } from '../doctor/availability.js';
 
 @Injectable()
 export class PatientService {
@@ -35,6 +36,9 @@ export class PatientService {
       where: { id: input.doctorId },
     });
     if (!doctor) throw new NotFoundException('Không tìm thấy bác sĩ');
+    if (!(await isOpenSlot(this.appointments.manager, input.doctorId, new Date(input.apTime)))) {
+      throw new ConflictException('Khung giờ không còn trống');
+    }
     const appointment = this.appointments.create({
       apTime: new Date(input.apTime),
       confirmDate: null,
@@ -49,12 +53,7 @@ export class PatientService {
       patientId,
       doctorId: input.doctorId,
     });
-    return this.appointments.save(appointment).catch((error: unknown) => {
-      if (error instanceof QueryFailedError && (error as QueryFailedError & { driverError?: { code?: string } }).driverError?.code === '23505') {
-        throw new ConflictException('Khung giờ đã được đặt');
-      }
-      throw error;
-    });
+    return saveSlot(this.appointments.save(appointment));
   }
 
   listAppointments(patientId: number) {
@@ -81,18 +80,13 @@ export class PatientService {
     if (appointment.rescheduled || appointment.cancelReason || appointment.confirmCondition === 2) {
       throw new ConflictException('Lịch không thể đổi thêm');
     }
-    const available = await this.appointments.manager.query(
-      `SELECT 1 FROM "shiftAssignment" s WHERE s."doctorId" = $1 AND s."status" = 'ACTIVE'
-       AND s."startTime" <= $2 AND s."endTime" >= $2::timestamp + interval '30 minutes'
-       AND NOT EXISTS (SELECT 1 FROM "appointment" a WHERE a."doctorId" = $1 AND a."apTime" = $2
-       AND a."cancelReason" IS NULL AND a."id" <> $3) LIMIT 1`,
-      [appointment.doctorId, changes.apTime, id],
-    );
-    if (!available.length) throw new ConflictException('Khung giờ không còn trống');
+    if (!(await isOpenSlot(this.appointments.manager, appointment.doctorId, new Date(changes.apTime)))) {
+      throw new ConflictException('Khung giờ không còn trống');
+    }
     appointment.apTime = new Date(changes.apTime);
     appointment.rescheduled = true;
     if (changes.note !== undefined) appointment.note = changes.note;
     if (appointment.confirmCondition === 0) appointment.confirmCondition = 1;
-    return this.appointments.save(appointment);
+    return saveSlot(this.appointments.save(appointment));
   }
 }

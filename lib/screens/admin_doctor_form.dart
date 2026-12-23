@@ -111,7 +111,6 @@ class _AdminDoctorFormState extends State<AdminDoctorForm> {
         'gender': _gender ?? 'male',
         'phone': _phone.text.trim(),
         'address': _address.text.trim(),
-        'email': _email.text.trim(),
       };
       if (_editing) {
         await Api.instance.client.put(
@@ -119,6 +118,7 @@ class _AdminDoctorFormState extends State<AdminDoctorForm> {
           data: body,
         );
       } else {
+        body['email'] = _email.text.trim();
         body['password'] = _password.text;
         final bytes = _avatarBytes ?? await _avatar!.readAsBytes();
         body['avatar'] = MultipartFile.fromBytes(
@@ -313,6 +313,9 @@ class _AdminDoctorFormState extends State<AdminDoctorForm> {
                           const SizedBox(height: 14),
                           TextFormField(
                             controller: _email,
+                            // The login email lives on the account; editing it here is not supported.
+                            readOnly: _editing,
+                            enabled: !_editing,
                             keyboardType: TextInputType.emailAddress,
                             decoration: const InputDecoration(
                               labelText: 'Email',

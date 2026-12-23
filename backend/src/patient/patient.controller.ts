@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Post, Put } from '@nestjs/common';
+import { UpdatePatientDto } from './patient.dto.js';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, Roles } from '../auth/auth.decorators.js';
 import { ConfigService } from '@nestjs/config';
@@ -20,9 +21,8 @@ export class PatientController {
     return this.patients.getProfile(user.patientId);
   }
 
-  @Put('me') updateProfile(@CurrentUser() user: { patientId: number }, @Body() changes: Record<string, unknown>) {
-    const allowed = ['name', 'gender', 'age', 'birthDate', 'phone', 'address', 'avatar'];
-    return this.patients.updateProfile(user.patientId, Object.fromEntries(Object.entries(changes).filter(([key]) => allowed.includes(key))));
+  @Put('me') updateProfile(@CurrentUser() user: { patientId: number }, @Body() changes: UpdatePatientDto) {
+    return this.patients.updateProfile(user.patientId, changes);
   }
 
   @Post('create-appointment') create(@CurrentUser() user: { patientId: number }, @Body() input: CreateAppointmentDto) {

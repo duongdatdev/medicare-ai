@@ -1,4 +1,5 @@
 import { IsBoolean, IsInt, IsOptional, IsString, Min, MinLength } from 'class-validator';
+import { Optional } from '../patient/patient.dto.js';
 
 export class CreateDiseaseDto {
   @IsString() @MinLength(1) name: string;
@@ -7,8 +8,8 @@ export class CreateDiseaseDto {
 }
 
 export class UpdateDiseaseDto {
-  @IsOptional() @IsString() @MinLength(1) name?: string;
-  @IsOptional() @IsInt() @Min(0) price?: number;
-  @IsOptional() @IsBoolean() active?: boolean;
-  @IsOptional() @IsBoolean() bhytCovered?: boolean;
+  @Optional() @IsString() @MinLength(1) name?: string;
+  @Optional() @IsInt() @Min(0) price?: number;
+  @Optional() @IsBoolean() active?: boolean;
+  @Optional() @IsBoolean() bhytCovered?: boolean;
 }

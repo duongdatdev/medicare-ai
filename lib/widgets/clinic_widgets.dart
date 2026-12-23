@@ -514,12 +514,17 @@ class ResponsiveCenter extends StatelessWidget {
   final Widget child;
   final double maxWidth;
 
+  // Android 15+ draws edge-to-edge; keep content above the system navigation
+  // bar. The AppBar already handles the status bar, so only the top is skipped.
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.topCenter,
-    child: ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxWidth),
-      child: child,
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: child,
+      ),
     ),
   );
 }

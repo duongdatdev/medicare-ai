@@ -17,6 +17,7 @@ import { Patient } from '../patient/patient.entity.js';
 import { MedicalReport } from '../patient/medical-report.entity.js';
 import { BhytRegistry } from '../billing/bhyt-registry.entity.js';
 import { cardStatus } from '../billing/billing.util.js';
+import { isOpenSlot, openSlots, saveSlot } from './availability.js';
 
 @Injectable()
 export class DoctorService {
@@ -71,7 +72,10 @@ export class DoctorService {
     if (!assignment) throw new NotFoundException();
     if (assignment.doctorId !== doctorId) throw new ForbiddenException();
     if (assignment.status !== 'ACTIVE') throw new ConflictException('Ca trực đã hủy');
-    assignment.duration = Math.max(0, Math.min(assignment.endTime.getTime(), Date.now()) - assignment.startTime.getTime()) / 3600000;
+    // Keep the hours already worked: stop the shift now (or at its start, if it has not begun).
+    const stoppedAt = Math.min(Math.max(Date.now(), assignment.startTime.getTime()), assignment.endTime.getTime());
+    assignment.duration = Math.round((stoppedAt - assignment.startTime.getTime()) / 3600000 * 100) / 100;
+    assignment.endTime = new Date(stoppedAt);
     assignment.status = 'CANCELED';
     return this.assignments.save(assignment);
   }
@@ -81,20 +85,6 @@ export class DoctorService {
     if (!assignment) throw new NotFoundException();
     if (assignment.doctorId !== doctorId) throw new ForbiddenException();
     await this.assignments.remove(assignment);
-  }
-
-  async cancelShift(doctorId: number, shiftId: number) {
-    const assignment = await this.assignments.findOneBy({ doctorId, shiftId, status: 'ACTIVE' });
-    if (!assignment) throw new NotFoundException('Không tìm thấy ca trực');
-    const stoppedAt = Math.min(Math.max(Date.now(), assignment.startTime.getTime()), assignment.endTime.getTime());
-    assignment.duration = Math.round(Math.max(0, stoppedAt - assignment.startTime.getTime()) / 3600000 * 100) / 100;
-    assignment.endTime = new Date(stoppedAt);
-    assignment.status = 'CANCELED';
-    return this.assignments.save(assignment);
-  }
-
-  async deleteShift(doctorId: number, shiftId: number) {
-    await this.assignments.delete({ doctorId, shiftId });
   }
 
   async createDoctor(input: CreateDoctorDto) {
@@ -179,15 +169,16 @@ export class DoctorService {
     if (appointment.doctorId !== doctorId) throw new ForbiddenException();
     if (appointment.confirmCondition !== 0 || appointment.rescheduled || appointment.cancelReason) throw new ConflictException('Lịch không thể đổi giờ');
     const target = new Date(apTime);
-    if (!(await this.availability(doctorId, target.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }))).includes(target.toISOString())) {
+    if (!(await isOpenSlot(this.appointments.manager, doctorId, target))) {
       throw new ConflictException('Khung giờ không còn trống');
     }
     appointment.apTime = target;
     appointment.rescheduled = true;
-    return this.appointments.save(appointment);
+    return saveSlot(this.appointments.save(appointment));
   }
 
-  async getReport(appointmentId: number) {
+  async getReport(doctorId: number, appointmentId: number) {
+    await this.getAppointmentDetail(doctorId, appointmentId);
     const report = await this.reports.findOne({ where: { appointment: { id: appointmentId } }, order: { createdAt: 'DESC' } });
     return report?.pdf ?? null;
   }
@@ -196,11 +187,14 @@ export class DoctorService {
     const patient = await this.patients.findOneBy({ id: patientId });
     const doctor = await this.doctors.findOneBy({ id: doctorId });
     if (!patient || !doctor) throw new NotFoundException();
-    return this.appointments.save(this.appointments.create({
+    if (!(await isOpenSlot(this.appointments.manager, doctorId, new Date(apTime)))) {
+      throw new ConflictException('Khung giờ không còn trống');
+    }
+    return saveSlot(this.appointments.save(this.appointments.create({
       apTime: new Date(apTime), confirmDate: new Date(), address, note: note ?? null,
       doctorNote: null, confirmCondition: 0, cancelReason: null, canceledBy: null,
       rescheduled: false, doctorName: doctor.name, patientId, doctorId,
-    }));
+    })));
   }
 
   async completeAppointment(doctorId: number, appointmentId: number, input: CompleteAppointmentDto) {
@@ -237,26 +231,8 @@ export class DoctorService {
     });
   }
 
-  async availability(doctorId: number, date: string) {
-    const start = new Date(`${date}T00:00:00+07:00`);
-    const end = new Date(start.getTime() + 86400000);
-    const booked = await this.appointments.find({
-      where: { doctorId },
-      select: { apTime: true, cancelReason: true },
-    });
-    const occupied = new Set(
-      booked.filter((item) => !item.cancelReason).map((item) => item.apTime.toISOString()),
-    );
-    const slots: string[] = [];
-    const shifts = await this.assignments.find({ where: { doctorId, status: 'ACTIVE' } });
-    for (const shift of shifts) {
-      const shiftStart = Math.max(start.getTime(), shift.startTime.getTime());
-      const shiftEnd = Math.min(end.getTime(), shift.endTime.getTime());
-      for (let time = shiftStart; time + 30 * 60000 <= shiftEnd; time += 30 * 60000) {
-        const slot = new Date(time);
-        if (!occupied.has(slot.toISOString())) slots.push(slot.toISOString());
-      }
-    }
-    return [...new Set(slots)].sort();
+  availability(doctorId: number, date: string) {
+    return openSlots(this.appointments.manager, doctorId, date);
   }
+
 }

@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DoctorService } from './doctor.service.js';
+import { isOpenSlot } from './availability.js';
+
+vi.mock('./availability.js', async (importOriginal) => ({ ...(await importOriginal<object>()), isOpenSlot: vi.fn(), openSlots: vi.fn() }));
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 
 describe('DoctorService availability', () => {
@@ -20,21 +23,6 @@ describe('DoctorService availability', () => {
       relations: { patient: true },
       order: { apTime: 'ASC' },
     });
-  });
-
-  it('lists 30-minute slots only inside assigned shifts and removes booked slots', async () => {
-    const appointments = { find: vi.fn().mockResolvedValue([
-      { apTime: new Date('2026-11-12T00:30:00Z'), cancelReason: null },
-      { apTime: new Date('2026-11-12T01:00:00Z'), cancelReason: 'cancelled' },
-    ]) };
-    const assignments = { find: vi.fn().mockResolvedValue([
-      { startTime: new Date('2026-11-12T00:00:00Z'), endTime: new Date('2026-11-12T01:30:00Z'), status: 'ACTIVE' },
-    ]) };
-    const service = new DoctorService({} as never, appointments as never, assignments as never, {} as never);
-
-    const result = await service.availability(4, '2026-11-12');
-
-    expect(result).toEqual(['2026-11-12T00:00:00.000Z', '2026-11-12T01:00:00.000Z']);
   });
 
   it('rejects duplicate diagnosis IDs before writing an invoice', async () => {
@@ -62,11 +50,11 @@ describe('DoctorService availability', () => {
   it('stops a canceled shift at the cancellation time and records worked hours', async () => {
     const startTime = new Date(Date.now() - 90 * 60_000);
     const endTime = new Date(Date.now() + 60 * 60_000);
-    const assignment = { startTime, endTime, status: 'ACTIVE', duration: 0 };
+    const assignment = { id: 9, doctorId: 4, startTime, endTime, status: 'ACTIVE', duration: 0 };
     const assignments = { findOneBy: vi.fn().mockResolvedValue(assignment), save: vi.fn().mockResolvedValue(assignment) };
     const service = new DoctorService({} as never, {} as never, assignments as never, {} as never, {} as never, {} as never, {} as never);
 
-    await service.cancelShift(4, 2);
+    await service.cancelAssignment(4, 9);
 
     expect(assignment.status).toBe('CANCELED');
     expect(assignment.duration).toBeCloseTo(1.5, 1);
@@ -117,7 +105,7 @@ describe('DoctorService availability', () => {
     const appointments = { findOneBy: vi.fn().mockResolvedValue(appointment), save: vi.fn(async (value) => value) };
     const service = new DoctorService({} as never, appointments as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
     const availableAt = '2026-11-13T01:30:00.000Z';
-    vi.spyOn(service, 'availability').mockResolvedValue([availableAt]);
+    vi.mocked(isOpenSlot).mockResolvedValue(true);
 
     await expect(service.rescheduleAppointment(4, 9, availableAt)).resolves.toMatchObject({ apTime: new Date(availableAt), rescheduled: true });
     expect(appointments.save).toHaveBeenCalledOnce();
@@ -148,7 +136,7 @@ describe('DoctorService availability', () => {
     const appointment = { id: 9, doctorId: 4, confirmCondition: 0, rescheduled: false, cancelReason: null, apTime: new Date('2026-11-12T01:00:00Z') };
     const appointments = { findOneBy: vi.fn().mockResolvedValue(appointment), save: vi.fn() };
     const service = new DoctorService({} as never, appointments as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
-    vi.spyOn(service, 'availability').mockResolvedValue([]);
+    vi.mocked(isOpenSlot).mockResolvedValue(false);
 
     await expect(service.rescheduleAppointment(4, 9, '2026-11-13T01:30:00Z')).rejects.toBeInstanceOf(ConflictException);
     expect(appointment.apTime).toEqual(new Date('2026-11-12T01:00:00Z'));

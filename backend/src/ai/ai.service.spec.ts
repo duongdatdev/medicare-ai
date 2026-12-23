@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { AiService } from './ai.service.js';
 
@@ -21,5 +21,22 @@ describe('AI report access', () => {
     const service = new AiService({ get: () => 'http://localhost:8000' } as never, appointments as never, {} as never);
 
     await expect(service.getReport(7, 11)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+describe('AI service outages', () => {
+  // Port 9 (discard) has nothing listening locally, so fetch fails fast like a stopped AI service.
+  const down = () => new AiService({ get: () => 'http://127.0.0.1:9' } as never, {} as never, {} as never);
+  const image = { buffer: Buffer.from('x'), mimetype: 'image/png' };
+
+  it('answers 503 when the AI service is unreachable', async () => {
+    await expect(down().diagnose(image)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(down().chat('ngứa')).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('passes the AI service status through when it answers with an error', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"detail":"model missing"}', { status: 503 }));
+    await expect(down().diagnose(image)).rejects.toMatchObject({ status: 503 });
+    fetchMock.mockRestore();
   });
 });
