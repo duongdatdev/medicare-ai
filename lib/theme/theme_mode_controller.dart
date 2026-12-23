@@ -189,6 +189,17 @@ class _ThemeModeSegment extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+          hoverColor: Colors.transparent,
+          overlayColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.focused)) {
+              return Theme.of(context).colorScheme.primary
+                  .withValues(alpha: .12);
+            }
+            return Colors.transparent;
+          }),
+          customBorder: const StadiumBorder(),
           onTap: onTap,
           child: Center(
             child: AnimatedScale(
