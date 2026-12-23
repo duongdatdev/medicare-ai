@@ -12,6 +12,8 @@ import '../utils/lesion_guide_geometry.dart';
 abstract final class LesionCameraPalette {
   static const Color panelBackground = AppColors.primaryDark;
   static const Color shutterFill = AppColors.primaryLight;
+  static const Color confirmReadyFill = Color(0xFF0E7C86);
+  static const Color confirmWarningFill = Color(0xFF9A4D00);
   static final Color shutterRing = Color.lerp(
     AppColors.primaryLight,
     Colors.white,
@@ -56,9 +58,9 @@ class CircularGuidePainter extends CustomPainter {
       center,
       outerRadius,
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.18)
+        ..color = Colors.black.withValues(alpha: 0.45)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 4.0,
+        ..strokeWidth = 5.0,
     );
     canvas.drawCircle(
       center,
@@ -69,6 +71,15 @@ class CircularGuidePainter extends CustomPainter {
         ..strokeWidth = 2.6,
     );
 
+    // A dark halo keeps the white dashed guide visible over bright previews.
+    _drawDashedCircle(
+      canvas,
+      center: center,
+      radius: innerRadius,
+      color: Colors.black.withValues(alpha: 0.65),
+      dashCount: 16,
+      strokeWidth: 3.7,
+    );
     // Concentric dashed white inner circle (always white).
     _drawDashedCircle(
       canvas,
@@ -1184,8 +1195,8 @@ class LesionReviewBottomPanel extends StatelessWidget {
                     child: FilledButton.icon(
                       style: FilledButton.styleFrom(
                         backgroundColor: (current == null || ready)
-                            ? LesionCameraPalette.shutterFill
-                            : const Color(0xFFC26A06),
+                            ? LesionCameraPalette.confirmReadyFill
+                            : LesionCameraPalette.confirmWarningFill,
                         foregroundColor: Colors.white,
                         minimumSize: const Size(0, 48),
                         padding: const EdgeInsets.symmetric(

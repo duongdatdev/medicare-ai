@@ -465,6 +465,57 @@ void main() {
     },
   );
 
+  testWidgets('white preview preserves contrast behind white camera title', (
+    tester,
+  ) async {
+    addTearDown(() => tester.view.resetPhysicalSize());
+    addTearDown(() => tester.view.resetDevicePixelRatio());
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(padding: EdgeInsets.only(top: 24)),
+          child: LesionCameraScreen(
+            previewOverride: ColoredBox(color: Colors.white),
+            simulatedGuidance: LesionCaptureGuidance.ready,
+          ),
+        ),
+      ),
+    );
+    final finder = find.byKey(const Key('lesion_camera_header_scrim'));
+    final decorated = tester.widget<DecoratedBox>(finder);
+    final gradient =
+        (decorated.decoration as BoxDecoration).gradient! as LinearGradient;
+    final scrim = tester.getRect(finder);
+    final opaqueUntil = scrim.top + scrim.height * gradient.stops![1];
+    expect(
+      tester.getRect(find.text('Chụp vùng da')).bottom,
+      lessThanOrEqualTo(opaqueUntil),
+    );
+    expect(
+      tester.getRect(find.byKey(const Key('lesion_camera_close_btn'))).bottom,
+      lessThanOrEqualTo(opaqueUntil),
+    );
+    final brightestHeader = Color.alphaBlend(gradient.colors[1], Colors.white);
+    expect(
+      1.05 / (brightestHeader.computeLuminance() + 0.05),
+      greaterThanOrEqualTo(4.5),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  test('review confirmation colors meet white text contrast', () {
+    for (final fill in [
+      LesionCameraPalette.confirmReadyFill,
+      LesionCameraPalette.confirmWarningFill,
+    ]) {
+      expect(
+        1.05 / (fill.computeLuminance() + 0.05),
+        greaterThanOrEqualTo(4.5),
+      );
+    }
+  });
   testWidgets(
     'LesionReviewBottomPanel renders cleanly on 360x640 and 390x844 at 1.0x and 1.3x',
     (tester) async {

@@ -806,21 +806,30 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
                     // 1. Camera preview or simulated viewport
                     _buildCameraViewport(viewportSize),
 
-                    // 2. Subtle top dark scrim for crisp header contrast
+                    // 2. Keep the entire header legible on even a white frame.
+                    // Fade only below the status and navigation controls.
                     Positioned(
                       top: 0,
                       left: 0,
                       right: 0,
-                      height: _topSafeInset + 84,
+                      height: _topSafeInset + _topBarContentHeight + 24,
                       child: IgnorePointer(
                         child: DecoratedBox(
+                          key: const Key('lesion_camera_header_scrim'),
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.black.withValues(alpha: 0.50),
+                              colors: const [
+                                Color(0xCC000000),
+                                Color(0xB3000000),
                                 Colors.transparent,
+                              ],
+                              stops: [
+                                0,
+                                (_topSafeInset + _topBarContentHeight) /
+                                    (_topSafeInset + _topBarContentHeight + 24),
+                                1,
                               ],
                             ),
                           ),
