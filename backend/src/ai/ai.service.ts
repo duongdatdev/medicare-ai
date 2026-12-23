@@ -1,6 +1,7 @@
 import { ForbiddenException, HttpException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
+import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
 import { Repository } from 'typeorm';
 import { Appointment } from '../patient/appointment.entity.js';
@@ -60,16 +61,16 @@ export class AiService {
 
   private renderPdf(symptoms: string, image: { disease: string; confidence?: number }[], chat: { disease: string; confidence?: number; reason?: string }[]) {
     return new Promise<Buffer>((resolve, reject) => {
-      const document = new PDFDocument({ margin: 48 });
+      const document = new PDFDocument({ margin: 48, font: fileURLToPath(new URL('./fonts/roboto-regular.ttf', import.meta.url)) });
       const parts: Buffer[] = [];
       document.on('data', (part: Buffer) => parts.push(part));
       document.on('end', () => resolve(Buffer.concat(parts)));
       document.on('error', reject);
       document.fontSize(18).text('Preliminary AI health report', { align: 'center' }).moveDown();
-      document.fontSize(11).text(`Symptoms: ${symptoms || 'Not provided'}`).moveDown();
+      document.fontSize(11).text(`Symptoms: ${symptoms.normalize('NFC') || 'Not provided'}`).moveDown();
       for (const [heading, results] of [['Image analysis', image], ['Symptom analysis', chat]] as const) {
         document.fontSize(13).text(heading);
-      for (const result of results) document.fontSize(10).text(`${result.disease}${result.confidence === undefined ? '' : ` — ${(result.confidence * 100).toFixed(1)}%`}${'reason' in result && result.reason ? ` — ${result.reason}` : ''}`);
+      for (const result of results) document.fontSize(10).text(`${result.disease.normalize('NFC')}${result.confidence === undefined ? '' : ` — ${(result.confidence * 100).toFixed(1)}%`}${'reason' in result && result.reason ? ` — ${result.reason.normalize('NFC')}` : ''}`);
         document.moveDown();
       }
       document.fontSize(9).text('AI results are informational and do not replace medical advice.');

@@ -40,3 +40,22 @@ describe('AI service outages', () => {
     fetchMock.mockRestore();
   });
 });
+
+describe('AI report PDF font', () => {
+  it('embeds the Unicode font for Vietnamese symptoms, diagnoses and explanations', async () => {
+    const reports = { create: vi.fn(), save: vi.fn() };
+    const service = new AiService({ get: () => 'http://unused.invalid' } as never, {} as never, reports as never);
+    vi.spyOn(service, 'diagnose').mockResolvedValue({ results: [{ disease: 'Vi\u00eam h\u1ecdng', confidence: 0.95 }] });
+    vi.spyOn(service, 'chat').mockResolvedValue({ results: [{ disease: 'C\u1ea3m c\u00fam', reason: 'Tri\u1ec7u ch\u1ee9ng th\u1eed nghi\u1ec7m' }] });
+
+    const pdf = await service.report(1, { buffer: Buffer.from('synthetic'), mimetype: 'image/png' }, '\u0110au h\u1ecdng, s\u1ed1t, m\u1ec7t m\u1ecfi'.normalize('NFD'));
+    const structure = pdf.toString('latin1');
+    expect(structure.startsWith('%PDF-')).toBe(true);
+    expect(structure).toContain('Roboto-Regular');
+    expect(structure).toContain('/FontFile2');
+    expect(structure).toContain('/ToUnicode');
+    expect(structure).toContain('/Identity-H');
+    expect(structure).not.toContain('/BaseFont /Helvetica');
+    expect(reports.save).not.toHaveBeenCalled();
+  });
+});
