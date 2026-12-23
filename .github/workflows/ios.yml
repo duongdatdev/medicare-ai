@@ -1,0 +1,65 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ios.yml'
+      - 'ios/**'
+      - 'lib/**'
+      - 'assets/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      API_BASE: https://clinic-api.duongdatdev.click
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Flutter
+        run: |
+          git clone --depth 1 --branch 3.47.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Build unsigned iOS release
+        run: |
+          flutter --version
+          xcodebuild -version
+          flutter build ios --release --no-codesign --dart-define="API_BASE=$API_BASE"
+
+      - name: Package and verify unsigned IPA
+        working-directory: build/ios/iphoneos
+        run: |
+          mkdir Payload
+          mv Runner.app Payload/
+          test -x Payload/Runner.app/Runner
+          xcrun lipo -verify_arch arm64 Payload/Runner.app/Runner
+          plutil -lint Payload/Runner.app/Info.plist
+          ditto -c -k --keepParent Payload Clinic-unsigned.ipa
+          unzip -tq Clinic-unsigned.ipa
+          shasum -a 256 Clinic-unsigned.ipa > Clinic-unsigned.ipa.sha256
+          cat Clinic-unsigned.ipa.sha256
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Clinic-iOS-unsigned
+          path: |
+            build/ios/iphoneos/Clinic-unsigned.ipa
+            build/ios/iphoneos/Clinic-unsigned.ipa.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

@@ -40,6 +40,25 @@ registrant can reference an Android class missing from the release classpath.
 Do not remove integration tests or manually edit the generated registrant.
 
 Output: `build/app/outputs/flutter-apk/app-release.apk`.
+## iOS build (GitHub Actions)
+
+Open the **Actions → Build iOS IPA** workflow and choose **Run workflow** on the
+`main` branch, or push a change to the Flutter/iOS app on `main`. The workflow
+builds the release for physical arm64 iPhones on a hosted macOS runner using
+Flutter 3.47.5 and the public HTTPS clinic API.
+
+Download the `Clinic-iOS-unsigned` artifact from the successful workflow run.
+It contains `Clinic-unsigned.ipa` and its SHA-256 checksum. This is an **unsigned**
+IPA, not an App Store/TestFlight release. It must be signed with a valid Apple
+development/distribution identity before installing on an iPhone. No Apple
+certificates, provisioning profiles, or API credentials are embedded in CI.
+
+The equivalent local macOS release build is:
+
+```bash
+flutter build ios --release --no-codesign --dart-define=API_BASE=https://clinic-api.duongdatdev.click
+```
+
 ## Checks
 
 ```powershell
