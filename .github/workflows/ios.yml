@@ -47,7 +47,7 @@ jobs:
           mkdir Payload
           mv Runner.app Payload/
           test -x Payload/Runner.app/Runner
-          xcrun lipo -verify_arch arm64 Payload/Runner.app/Runner
+          xcrun lipo Payload/Runner.app/Runner -verify_arch arm64
           plutil -lint Payload/Runner.app/Info.plist
           ditto -c -k --keepParent Payload Clinic-unsigned.ipa
           unzip -tq Clinic-unsigned.ipa
