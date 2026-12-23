@@ -4,10 +4,117 @@ import 'dart:ui';
 
 import 'package:dacn_app/screens/lesion_frame_review_screen.dart';
 import 'package:dacn_app/utils/lesion_frame_analyzer.dart';
+import 'package:dacn_app/utils/lesion_guide_geometry.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
 void main() {
+  const full = Rect.fromLTWH(0, 0, 1, 1);
+
+  test(
+    'both JPEG exports discard GPS, device and thumbnail after orientation',
+    () {
+      final image = img.Image(width: 160, height: 120);
+      image.exif.imageIfd
+        ..make = 'Private camera'
+        ..orientation = 6;
+      image.exif.gpsIfd[1] = img.IfdValueAscii('N');
+      image.exif.thumbnailIfd[0x0100] = img.IfdValueLong(8);
+      image.exif.thumbnailData = img.encodeJpg(img.Image(width: 8, height: 8));
+      final source = img.encodeJpg(image);
+      final original = img.decodeJpg(source)!;
+      expect(original.exif.thumbnailData, isNotEmpty);
+      expect(original.exif.gpsIfd[1], isNotNull);
+
+      for (final bytes in [
+        LesionFrameAnalyzer.processCapture(source, previewRect: full).$1,
+        LesionFrameAnalyzer.cropSquareFrame(source),
+        LesionFrameAnalyzer.prepareJpeg(original).$1,
+      ]) {
+        final exported = img.decodeJpg(bytes)!;
+        expect(exported.exif.isEmpty, isTrue);
+        expect(exported.exif.thumbnailData, isNull);
+      }
+      expect(original.exif.imageIfd.make, 'Private camera');
+      expect(original.exif.thumbnailData, isNotEmpty);
+    },
+  );
+
+  test('high entropy JPEG stays under the upload limit and is rechecked', () {
+    const limit = 2 * 1024 * 1024;
+    final random = Random(42);
+    final image = img.Image(width: 1280, height: 1280);
+    for (final p in image) {
+      p.setRgb(random.nextInt(256), random.nextInt(256), random.nextInt(256));
+    }
+    expect(img.encodeJpg(image, quality: 90).length, greaterThan(limit));
+    final (bytes, analysis) = LesionFrameAnalyzer.prepareJpeg(
+      image,
+      normalizedRect: full,
+    );
+    expect(bytes.length, lessThan(limit));
+    final decoded = img.decodeJpg(bytes)!;
+    expect(decoded.width, 1280);
+    expect(decoded.height, 1280);
+    final actual = LesionFrameAnalyzer.analyzeImage(decoded);
+    expect(analysis.sharpnessScore, actual.sharpnessScore);
+    expect(analysis.meanLuma, actual.meanLuma);
+    final other = LesionFrameAnalyzer.cropSquareFrame(
+      img.encodeJpg(image, quality: 80),
+      normalizedRect: full,
+    );
+    expect(other.length, lessThan(limit));
+  });
+
+  test('small clean images keep the requested JPEG quality', () {
+    final image = img.Image(width: 64, height: 64);
+    for (final p in image) {
+      p.setRgb(p.x * 3, p.y * 4, p.x + p.y);
+    }
+    final (bytes, _) = LesionFrameAnalyzer.prepareJpeg(
+      image,
+      normalizedRect: full,
+      jpegQuality: 94,
+    );
+    expect(bytes, orderedEquals(img.encodeJpg(image, quality: 94)));
+  });
+
+  test(
+    'tap coordinates account for horizontal and vertical preview cropping',
+    () {
+      const raw = Size(1600, 1200);
+      for (final (viewport, origin) in [
+        (const Size(360, 640), const Offset(.125, 0)),
+        (const Size(640, 360), const Offset(0, .125)),
+        (const Size(400, 300), Offset.zero),
+      ]) {
+        final geometry = LesionGuideGeometry.compute(viewportSize: viewport);
+        Offset point(Offset p) =>
+            geometry.normalizedPreviewPoint(p, rawPreviewSize: raw);
+        expect(point(Offset.zero), origin);
+        expect(point(viewport.center(Offset.zero)), const Offset(.5, .5));
+        expect(
+          point(viewport.bottomRight(Offset.zero)),
+          const Offset(1, 1) - origin,
+        );
+        expect(
+          point(geometry.center).dx,
+          closeTo(
+            geometry.normalizedOrientedCropRect(rawPreviewSize: raw).center.dx,
+            1e-9,
+          ),
+        );
+        expect(
+          point(geometry.center).dy,
+          closeTo(
+            geometry.normalizedOrientedCropRect(rawPreviewSize: raw).center.dy,
+            1e-9,
+          ),
+        );
+      }
+    },
+  );
+
   test('center crop preserves the short side at half-pixel boundaries', () {
     for (final w in [508, 509, 1264]) {
       final h = w - 1;

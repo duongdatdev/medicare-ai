@@ -1049,6 +1049,33 @@ abstract final class LesionFrameAnalyzer {
     return cropped;
   }
 
+  // Both AI upload endpoints use Multer with a 2 MiB file limit.
+  static const _uploadLimit = 2 * 1024 * 1024;
+
+  /// The crop is a private copy with the source orientation already baked in.
+  /// Replace the entire EXIF container, including GPS and the IFD1 thumbnail.
+  static Uint8List _encodeUpload(img.Image crop, int jpegQuality) {
+    crop.exif = img.ExifData();
+    crop.iccProfile = null;
+    var quality = jpegQuality.clamp(1, 100);
+    while (true) {
+      final bytes = img.encodeJpg(crop, quality: quality);
+      if (bytes.length < _uploadLimit) return bytes;
+      if (quality > 65) {
+        quality = math.max(65, quality - 15);
+      } else {
+        // Keep detail at a usable quality when even a noisy frame is too big.
+        final side = (crop.width * .8).floor();
+        crop = img.copyResize(
+          crop,
+          width: side,
+          height: side,
+          interpolation: img.Interpolation.linear,
+        );
+      }
+    }
+  }
+
   /// Analyze the exact JPEG the user will submit, including resizing and
   /// compression, so reopening the same bytes yields the same verdict.
   static (Uint8List, LesionFrameAnalysis) prepareJpeg(
@@ -1064,7 +1091,7 @@ abstract final class LesionFrameAnalyzer {
       normalizedRect: normalizedRect,
       maxDimension: maxDimension,
     );
-    final bytes = img.encodeJpg(cropped, quality: jpegQuality);
+    final bytes = _encodeUpload(cropped, jpegQuality);
     return (
       bytes,
       analyzeImage(
@@ -1129,6 +1156,6 @@ abstract final class LesionFrameAnalyzer {
       guideFraction: guideFraction,
       maxDimension: maxDimension,
     );
-    return Uint8List.fromList(img.encodeJpg(cropped, quality: jpegQuality));
+    return _encodeUpload(cropped, jpegQuality);
   }
 }

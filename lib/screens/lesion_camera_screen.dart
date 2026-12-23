@@ -545,9 +545,13 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
         _previewViewportSize.isEmpty) {
       return;
     }
+    final previewSize = controller.value.previewSize;
+    if (previewSize == null || previewSize.isEmpty) return;
     final local = details.localPosition;
-    final nx = (local.dx / _previewViewportSize.width).clamp(0.0, 1.0);
-    final ny = (local.dy / _previewViewportSize.height).clamp(0.0, 1.0);
+    final point = _currentGuideGeometry().normalizedPreviewPoint(
+      local,
+      rawPreviewSize: previewSize,
+    );
 
     setState(() => _focusTapPosition = local);
     _focusIndicatorTimer?.cancel();
@@ -556,8 +560,8 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     });
 
     try {
-      await controller.setFocusPoint(Offset(nx, ny));
-      await controller.setExposurePoint(Offset(nx, ny));
+      await controller.setFocusPoint(point);
+      await controller.setExposurePoint(point);
     } catch (_) {}
   }
 

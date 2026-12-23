@@ -95,6 +95,21 @@ class LesionGuideGeometry {
       );
     }
 
+    return Rect.fromPoints(
+      normalizedPreviewPoint(outerRect.topLeft, rawPreviewSize: rawPreviewSize),
+      normalizedPreviewPoint(
+        outerRect.bottomRight,
+        rawPreviewSize: rawPreviewSize,
+      ),
+    );
+  }
+
+  /// Invert the centered BoxFit.cover used by the upright camera preview.
+  /// The camera plugin expects focus and exposure points in this space.
+  Offset normalizedPreviewPoint(Offset local, {required Size rawPreviewSize}) {
+    if (viewportSize.isEmpty || rawPreviewSize.isEmpty) {
+      return const Offset(.5, .5);
+    }
     final vw = viewportSize.width;
     final vh = viewportSize.height;
     final portraitViewport = vh >= vw;
@@ -111,12 +126,10 @@ class LesionGuideGeometry {
     final offsetX = (vw - renderedW) / 2.0;
     final offsetY = (vh - renderedH) / 2.0;
 
-    final left = ((outerRect.left - offsetX) / renderedW).clamp(0.0, 1.0);
-    final top = ((outerRect.top - offsetY) / renderedH).clamp(0.0, 1.0);
-    final right = ((outerRect.right - offsetX) / renderedW).clamp(0.0, 1.0);
-    final bottom = ((outerRect.bottom - offsetY) / renderedH).clamp(0.0, 1.0);
-
-    return Rect.fromLTRB(left, top, right, bottom);
+    return Offset(
+      ((local.dx - offsetX) / renderedW).clamp(0.0, 1.0),
+      ((local.dy - offsetY) / renderedH).clamp(0.0, 1.0),
+    );
   }
 
   /// Determines the clockwise rotation (0, 90, 180, 270) required to align

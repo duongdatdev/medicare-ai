@@ -341,8 +341,9 @@ class SquareFrameOverlayPainter extends CustomPainter {
     double fraction = 0.72,
     double verticalBias = 0.0,
   }) {
-    final side = (math.min(size.width, size.height) * fraction)
-        .clamp(120.0, math.min(size.width, size.height))
+    final available = math.min(size.width, size.height);
+    final side = (available * fraction)
+        .clamp(math.min(120.0, available), available)
         .toDouble();
     final left = (size.width - side) / 2;
     final centerY = (size.height / 2) + (size.height * verticalBias);

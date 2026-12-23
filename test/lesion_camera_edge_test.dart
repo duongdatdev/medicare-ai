@@ -312,6 +312,26 @@ void main() {
     });
   }
 
+  testWidgets('review and confirm in a short 640x360 landscape viewport', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(640, 360));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final result = LesionFrameReviewScreen.open(
+      tester.element(find.byType(Scaffold)),
+      imageBytes: img.encodeJpg(img.Image(width: 160, height: 120)),
+      filename: 'landscape.jpg',
+    );
+    await _waitForReview(tester);
+    expect(tester.takeException(), isNull);
+    final confirm = find.text('Vẫn dùng ảnh này');
+    expect(confirm.hitTestable(), findsOneWidget);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect((await result)!.bytes, isNotEmpty);
+  });
+
   testWidgets('square gallery image keeps its full frame and reviewed JPEG', (
     tester,
   ) async {
