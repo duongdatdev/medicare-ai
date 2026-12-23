@@ -46,3 +46,7 @@ app.*.map.json
 /android/app/release
 # Widget Preview related
 .widget_preview/
+
+# Local specs and plans (not committed)
+/docs/_specs/
+/docs/_plans/
