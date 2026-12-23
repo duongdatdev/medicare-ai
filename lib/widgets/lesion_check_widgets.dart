@@ -288,9 +288,7 @@ class _MetricChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final tone = ok ? colors.successFg : colors.warningFg;
-    final bg = darkSurface
-        ? tone.withValues(alpha: 0.22)
-        : (ok ? Colors.white : Colors.white.withValues(alpha: 0.9));
+    final bg = darkSurface ? tone.withValues(alpha: 0.22) : colors.surface;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
