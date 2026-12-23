@@ -113,16 +113,16 @@ class _PaymentScreenState extends State<PaymentScreen> {
     }
   }
 
+  Widget _successScreen(BuildContext context) => PaymentSuccess(
+    amount: (_data['payable'] as num?)?.toInt() ?? 0,
+    method: _data['paymentMethod'] as String? ?? _method,
+    onDone: () => Navigator.of(context).pop(true),
+  );
+
   @override
   Widget build(BuildContext context) {
     final status = _paymentStatus ?? 'unpaid';
-    if (_justPaid) {
-      return PaymentSuccess(
-        amount: (_data['payable'] as num?)?.toInt() ?? 0,
-        method: _data['paymentMethod'] as String? ?? _method,
-        onDone: () => Navigator.of(context).pop(true),
-      );
-    }
+    if (_justPaid) return _successScreen(context);
     final statusTone = switch (status) {
       'paid' => BadgeTone.success,
       'pending' => BadgeTone.warning,
@@ -353,7 +353,15 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     ClinicBanner(message: _error!, tone: BadgeTone.danger),
                   ],
                   const SizedBox(height: 14),
-                  if (status != 'paid')
+                  if (status == 'paid' && (_data['payable'] as num? ?? 0) > 0)
+                    TextButton.icon(
+                      onPressed: () => Navigator.of(
+                        context,
+                      ).push(MaterialPageRoute<bool>(builder: _successScreen)),
+                      icon: const Icon(Icons.receipt_long_outlined),
+                      label: const Text('Xem lại xác nhận thanh toán'),
+                    )
+                  else if (status != 'paid')
                     TextButton.icon(
                       onPressed: _saving || _refreshing ? null : _reload,
                       icon: const Icon(Icons.refresh),

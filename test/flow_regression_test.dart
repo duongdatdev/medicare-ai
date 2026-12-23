@@ -263,9 +263,14 @@ void main() {
   testWidgets('paid invoices reopen without replaying the success animation', (
     tester,
   ) async {
-    _useAdapter(
-      _StubAdapter((_) => _json({'paymentStatus': 'paid', 'payable': 34000})),
+    final adapter = _StubAdapter(
+      (_) => _json({
+        'paymentStatus': 'paid',
+        'payable': 34000,
+        'paymentMethod': 'qr',
+      }),
     );
+    _useAdapter(adapter);
     await tester.pumpWidget(
       const MaterialApp(home: PaymentScreen(appointmentId: 3)),
     );
@@ -275,6 +280,25 @@ void main() {
     expect(find.byType(LottieBuilder), findsNothing);
     expect(find.byType(QrImageView), findsNothing);
     expect(find.text('Cập nhật trạng thái'), findsNothing);
+    await tester.tap(find.text('Xem lại xác nhận thanh toán'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Thanh toán thành công'), findsOneWidget);
+    expect(find.text('Chuyển khoản VietQR'), findsOneWidget);
+    final first = tester.widget<LottieBuilder>(find.byType(LottieBuilder));
+    await tester.tap(find.text('Xem lại hiệu ứng'));
+    await tester.pump();
+    expect(
+      tester.widget<LottieBuilder>(find.byType(LottieBuilder)).key,
+      isNot(first.key),
+    );
+    await tester.tap(find.text('Hoàn tất'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(find.text('Lịch khám #3'), findsOneWidget);
+    expect(adapter.requests, hasLength(1));
+    expect(adapter.requests.single.method, 'GET');
   });
 
   testWidgets('doctor shift form requires choosing a template', (tester) async {

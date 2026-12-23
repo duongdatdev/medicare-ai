@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math';
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
@@ -24,23 +26,90 @@ class PaymentSuccess extends StatefulWidget {
 }
 
 class _PaymentSuccessState extends State<PaymentSuccess> {
-  final _confetti = ConfettiController(duration: const Duration(seconds: 3));
+  final _confetti = ConfettiController(
+    duration: const Duration(milliseconds: 1700),
+  );
 
+  final _player = AudioPlayer();
+  late final Future<bool> _ready;
+  Timer? _chime;
   bool _started = false;
+  int _replay = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _ready = _prepareSound();
+  }
+
+  Future<bool> _prepareSound() async {
+    try {
+      await _player.setReleaseMode(ReleaseMode.stop);
+      if (!mounted) return false;
+      await _player.setSource(AssetSource('audio/payment_confirmed.wav'));
+      return true;
+    } catch (error) {
+      debugPrint('Payment sound unavailable: $error');
+      return false;
+    }
+  }
+
+  Future<void> _playSound() async {
+    final replay = _replay;
+    if (!await _ready ||
+        !mounted ||
+        replay != _replay ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
+    try {
+      await _player.resume();
+    } catch (error) {
+      debugPrint('Payment sound failed: $error');
+    }
+  }
+
+  void _syncSound(LottieComposition composition) {
+    _chime?.cancel();
+    // The second note lands on frame 86, when the check completes.
+    _chime = Timer(
+      composition.duration * (86 / 180) - const Duration(milliseconds: 300),
+      _playSound,
+    );
+  }
+
+  Future<void> _releaseSound() async {
+    try {
+      await _player.dispose();
+    } catch (error) {
+      debugPrint('Payment sound cleanup failed: $error');
+    }
+  }
+
+  void _playAgain() {
+    _chime?.cancel();
+    if (_player.state == PlayerState.playing) unawaited(_player.stop());
+    _confetti.stop();
+    setState(() => _replay++);
+    _confetti.play();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
     if (MediaQuery.disableAnimationsOf(context)) {
-      _confetti.stop();
-    } else if (!_started) {
-      _started = true;
+      _chime = Timer(Duration.zero, _playSound);
+    } else {
       _confetti.play();
     }
   }
 
   @override
   void dispose() {
+    _chime?.cancel();
+    unawaited(_releaseSound());
     _confetti.dispose();
     super.dispose();
   }
@@ -53,7 +122,7 @@ class _PaymentSuccessState extends State<PaymentSuccess> {
       blastDirection: direction,
       blastDirectionality: BlastDirectionality.directional,
       emissionFrequency: 0.06,
-      numberOfParticles: 5,
+      numberOfParticles: 3,
       maxBlastForce: 18,
       minBlastForce: 6,
       gravity: 0.25,
@@ -93,16 +162,17 @@ class _PaymentSuccessState extends State<PaymentSuccess> {
                     else
                       Lottie.asset(
                         'assets/animations/payment_success.json',
-                        width: 168,
-                        height: 168,
+                        key: ValueKey(_replay),
+                        width: 272,
+                        height: 272,
                         repeat: false,
+                        onLoaded: _syncSound,
                         errorBuilder: (_, _, _) => Icon(
                           Icons.check_circle_rounded,
                           size: 96,
                           color: colors.successFg,
                         ),
                       ),
-                    const SizedBox(height: 8),
                     Semantics(
                       liveRegion: true,
                       header: true,
@@ -140,6 +210,14 @@ class _PaymentSuccessState extends State<PaymentSuccess> {
                         child: const Text('Hoàn tất'),
                       ),
                     ),
+                    if (!reduceMotion) ...[
+                      const SizedBox(height: 8),
+                      TextButton.icon(
+                        onPressed: _playAgain,
+                        icon: const Icon(Icons.replay_rounded, size: 19),
+                        label: const Text('Xem lại hiệu ứng'),
+                      ),
+                    ],
                   ],
                 ),
               ),
