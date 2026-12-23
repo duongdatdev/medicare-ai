@@ -50,3 +50,4 @@ app.*.map.json
 # Local specs and plans (not committed)
 /docs/_specs/
 /docs/_plans/
+/docs/testing/
