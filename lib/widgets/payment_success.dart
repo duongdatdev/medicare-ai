@@ -27,7 +27,7 @@ class PaymentSuccess extends StatefulWidget {
 
 class _PaymentSuccessState extends State<PaymentSuccess> {
   final _confetti = ConfettiController(
-    duration: const Duration(milliseconds: 1700),
+    duration: const Duration(milliseconds: 720),
   );
 
   final _player = AudioPlayer();
@@ -46,7 +46,7 @@ class _PaymentSuccessState extends State<PaymentSuccess> {
     try {
       await _player.setReleaseMode(ReleaseMode.stop);
       if (!mounted) return false;
-      await _player.setSource(AssetSource('audio/payment_confirmed.wav'));
+      await _player.setSource(AssetSource('audio/confirmation_004.wav'));
       return true;
     } catch (error) {
       debugPrint('Payment sound unavailable: $error');
@@ -71,11 +71,9 @@ class _PaymentSuccessState extends State<PaymentSuccess> {
 
   void _syncSound(LottieComposition composition) {
     _chime?.cancel();
-    // The second note lands on frame 86, when the check completes.
-    _chime = Timer(
-      composition.duration * (86 / 180) - const Duration(milliseconds: 300),
-      _playSound,
-    );
+    // The chime peaks about 160 ms after playback starts.
+    final cue = composition.getMarker('chime');
+    _chime = Timer(composition.duration * (cue?.start ?? 0.29), _playSound);
   }
 
   Future<void> _releaseSound() async {

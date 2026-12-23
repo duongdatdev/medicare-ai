@@ -71,7 +71,7 @@ flutter:
   assets:
     - assets/images/clinic_logo.png
     - assets/animations/payment_success.json
-    - assets/audio/payment_confirmed.wav
+    - assets/audio/confirmation_004.wav
     - assets/models/skin_int8.tflite
 
   # To add assets to your application, add an assets section, like this:
