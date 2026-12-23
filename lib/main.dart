@@ -266,18 +266,25 @@ class _SignInScreenState extends State<SignInScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              'Đặt lịch khám',
-              style: Theme.of(context).textTheme.headlineSmall
-                  ?.copyWith(fontWeight: FontWeight.w800),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Text(
+                    'Đặt lịch khám',
+                    style: Theme.of(context).textTheme.headlineSmall
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                const _LoginAppearanceMenu(),
+              ],
             ),
+            const SizedBox(height: 4),
             Text(
               'Đăng nhập bằng tài khoản của bạn để tiếp tục',
               style: Theme.of(context).textTheme.bodyMedium
                   ?.copyWith(color: AppColors.of(context).textSecondary),
             ),
-            const SizedBox(height: 16),
-            const Center(child: ThemeModeSelector()),
             const SizedBox(height: 22),
             TextFormField(
               controller: _email,
@@ -361,6 +368,60 @@ class _SignInScreenState extends State<SignInScreen> {
       ),
     ),
   );
+}
+
+class _LoginAppearanceMenu extends StatefulWidget {
+  const _LoginAppearanceMenu();
+
+  @override
+  State<_LoginAppearanceMenu> createState() => _LoginAppearanceMenuState();
+}
+
+class _LoginAppearanceMenuState extends State<_LoginAppearanceMenu> {
+  final MenuController _menuController = MenuController();
+
+  @override
+  void dispose() {
+    _menuController.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mode =
+        context.watch<ClinicThemeController?>()?.mode ?? ThemeMode.system;
+    final icon = switch (mode) {
+      ThemeMode.light => Icons.light_mode_outlined,
+      ThemeMode.dark => Icons.dark_mode_outlined,
+      ThemeMode.system => Icons.brightness_auto_outlined,
+    };
+    final tooltip = 'Giao diện: ${themeModeLabel(mode)}';
+    final colors = Theme.of(context).colorScheme;
+    return MenuAnchor(
+      controller: _menuController,
+      alignmentOffset: const Offset(-88, 0),
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(colors.surfaceContainerHigh),
+        elevation: const WidgetStatePropertyAll(3),
+        padding: const WidgetStatePropertyAll(EdgeInsets.all(8)),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        ),
+      ),
+      menuChildren: [
+        ThemeModeSelector(compact: true, onSelected: _menuController.close),
+      ],
+      builder: (context, controller, child) => IconButton(
+        constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+        padding: EdgeInsets.zero,
+        color: colors.onSurfaceVariant,
+        tooltip: tooltip,
+        onPressed: () =>
+            controller.isOpen ? controller.close() : controller.open(),
+        icon: Icon(icon, size: 19),
+      ),
+    );
+  }
 }
 
 class _BrandFeature extends StatelessWidget {
