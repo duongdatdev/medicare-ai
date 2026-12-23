@@ -1,4 +1,4 @@
-import { IsDateString, IsEmail, IsIn, IsInt, IsString, Matches, MinLength } from 'class-validator';
+import { IsDateString, IsEmail, IsIn, IsInt, IsString, Matches, Max, Min, MinLength } from 'class-validator';
 import { Transform } from 'class-transformer';
 
 // Multipart forms send numbers as strings; convert them, but leave blanks for @IsInt to reject.
@@ -9,7 +9,7 @@ export class RegisterPatientDto {
   @MinLength(8) password: string;
   @IsString() name: string;
   @IsIn(['male', 'female', 'other']) gender: string;
-  @toNumber() @IsInt() age: number;
+  @toNumber() @IsInt() @Min(0) @Max(150) age: number;
   @IsDateString() birthDate: string;
   @IsString() phone: string;
   @IsString() address: string;
@@ -25,7 +25,7 @@ export class RegisterDoctorDto {
   @IsEmail() email: string;
   @MinLength(8) password: string;
   @IsString() name: string;
-  @toNumber() @IsInt() age: number;
+  @toNumber() @IsInt() @Min(0) @Max(150) age: number;
   @IsDateString() dateOfBirth: string;
   @IsIn(['male', 'female', 'other']) gender: string;
   @IsString() phone: string;

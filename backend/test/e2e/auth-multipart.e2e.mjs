@@ -38,6 +38,13 @@ describe('patient registration over multipart', () => {
       assert.ok(response.body.message.includes('age must be an integer number'), JSON.stringify(response.body));
     });
   }
+
+  for (const age of ['-1', '999']) {
+    it(`rejects out-of-range age ${age}`, async () => {
+      const response = await request('/auth/register', { method: 'POST', form: formData({ ...patientFields(), age }) });
+      assert.equal(response.status, 400, JSON.stringify(response.body));
+    });
+  }
 });
 
 describe('doctor registration over multipart', () => {
@@ -61,6 +68,13 @@ describe('doctor registration over multipart', () => {
     assert.equal(response.status, 201, JSON.stringify(response.body));
     assert.equal(response.body.role, 'doctor');
   });
+
+  for (const age of ['-1', '999']) {
+    it(`rejects out-of-range age ${age}`, async () => {
+      const response = await request('/auth/register-doctor', { method: 'POST', token: admin, form: formData({ ...doctorFields(), age }) });
+      assert.equal(response.status, 400, JSON.stringify(response.body));
+    });
+  }
 
   it('still requires an avatar', async () => {
     const { avatar: _avatar, ...fields } = doctorFields();

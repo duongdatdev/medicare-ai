@@ -39,6 +39,16 @@ describe('admin: doctors', () => {
     }
   });
 
+  it('rejects an out-of-range age when creating a doctor', async () => {
+    for (const age of [-1, 999]) {
+      const response = await request('/doctor/register-admin', {
+        method: 'POST', token: admin,
+        body: { email: `age-${unique()}@example.test`, password: 'e2e-test-password', name: 'Age', age, dateOfBirth: '1986-01-01', gender: 'male', phone: '0900000001', address: 'E2E' },
+      });
+      assert.equal(response.status, 400, `${age} → ${response.status}`);
+    }
+  });
+
   it('rejects a duplicate doctor email with 409', async () => {
     const response = await request('/doctor/register-admin', {
       method: 'POST', token: admin,

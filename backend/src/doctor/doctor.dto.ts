@@ -10,7 +10,7 @@ export class CreateDoctorDto {
   @IsEmail() email: string;
   @MinLength(8) password: string;
   @IsString() name: string;
-  @IsInt() age: number;
+  @IsInt() @Min(0) @Max(150) age: number;
   @IsString() dateOfBirth: string;
   @IsIn(['male', 'female', 'other']) gender: string;
   @IsString() phone: string;
