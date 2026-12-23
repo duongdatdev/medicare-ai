@@ -23,6 +23,12 @@ describe('registration DTOs from multipart form data', () => {
     expect(result.age).toBe(40);
   });
 
+  it.each(['abc', '', '   '])('rejects a non-numeric or blank age %j instead of coercing it', async (age) => {
+    await expect(validate(RegisterPatientDto, { age })).rejects.toMatchObject({
+      response: { message: expect.arrayContaining(['age must be an integer number']) },
+    });
+  });
+
   it('still rejects a non-integer age', async () => {
     await expect(validate(RegisterPatientDto, { age: '30.5' })).rejects.toMatchObject({
       response: { message: expect.arrayContaining(['age must be an integer number']) },

@@ -1,12 +1,15 @@
 import { IsDateString, IsEmail, IsIn, IsInt, IsString, Matches, MinLength } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
+
+// Multipart forms send numbers as strings; convert them, but leave blanks for @IsInt to reject.
+const toNumber = () => Transform(({ value }) => (typeof value === 'string' && value.trim() !== '' ? Number(value) : value));
 
 export class RegisterPatientDto {
   @IsEmail() email: string;
   @MinLength(8) password: string;
   @IsString() name: string;
   @IsIn(['male', 'female', 'other']) gender: string;
-  @Type(() => Number) @IsInt() age: number;
+  @toNumber() @IsInt() age: number;
   @IsDateString() birthDate: string;
   @IsString() phone: string;
   @IsString() address: string;
@@ -22,7 +25,7 @@ export class RegisterDoctorDto {
   @IsEmail() email: string;
   @MinLength(8) password: string;
   @IsString() name: string;
-  @Type(() => Number) @IsInt() age: number;
+  @toNumber() @IsInt() age: number;
   @IsDateString() dateOfBirth: string;
   @IsIn(['male', 'female', 'other']) gender: string;
   @IsString() phone: string;
