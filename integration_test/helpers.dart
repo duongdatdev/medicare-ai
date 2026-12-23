@@ -31,6 +31,8 @@ String unique() => '${DateTime.now().millisecondsSinceEpoch}${_counter++}';
 Future<void> startApp(WidgetTester tester) async {
   expect(adminEmail, isNotEmpty, reason: 'pass --dart-define=E2E_ADMIN_EMAIL');
   await (await SharedPreferences.getInstance()).clear();
+  // Unmount any previous app so its Session is not reused.
+  await tester.pumpWidget(const SizedBox());
   await tester.pumpWidget(
     MultiProvider(
       providers: [
@@ -177,4 +179,49 @@ Future<void> pickDate(WidgetTester tester, DateTime day) async {
   );
   await tester.tap(find.text('OK'));
   await tester.pump(const Duration(milliseconds: 300));
+}
+
+/// Registers and signs in a patient through the API; returns the login body plus credentials.
+Future<Map<String, dynamic>> createPatient() async {
+  final email = 'patient-${unique()}@example.test';
+  final registered = await backend.post<dynamic>(
+    '/auth/register',
+    data: {
+      'email': email,
+      'password': password,
+      'name': 'IT Patient',
+      'gender': 'other',
+      'age': 30,
+      'birthDate': '1996-04-05',
+      'phone': '0900000000',
+      'address': 'Integration test only',
+      'cccd': unique().substring(0, 12).padLeft(12, '2'),
+    },
+  );
+  expect(registered.statusCode, 201, reason: '${registered.data}');
+  final login = await backend.post<Map<String, dynamic>>(
+    '/auth/login',
+    data: {'email': email, 'password': password},
+  );
+  return {...login.data!, 'email': email};
+}
+
+Future<Map<String, dynamic>> createDisease(String name, int price) async {
+  final response = await backend.post<Map<String, dynamic>>(
+    '/diseases',
+    options: auth(await adminToken()),
+    data: {'name': name, 'price': price, 'bhytCovered': false},
+  );
+  expect(response.statusCode, 201, reason: '${response.data}');
+  return response.data!;
+}
+
+/// Switches the doctor's appointment list to [segment], reloading it.
+Future<void> showSegment(
+  WidgetTester tester,
+  String other,
+  String segment,
+) async {
+  await tapText(tester, other);
+  await tapText(tester, segment);
 }
