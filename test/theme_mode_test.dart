@@ -120,6 +120,45 @@ void main() {
     },
   );
 
+  testWidgets('compact selector has no rectangular pointer press flash', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final controller = ClinicThemeController();
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: controller,
+        child: const MaterialApp(
+          home: Scaffold(body: Center(child: ThemeModeSelector(compact: true))),
+        ),
+      ),
+    );
+    final targets = tester.widgetList<InkWell>(find.byType(InkWell)).toList();
+    expect(targets, hasLength(3));
+    for (final target in targets) {
+      expect(target.splashFactory, NoSplash.splashFactory);
+      expect(
+        target.overlayColor?.resolve({WidgetState.pressed}),
+        Colors.transparent,
+      );
+      expect(target.highlightColor, Colors.transparent);
+      expect(target.hoverColor, Colors.transparent);
+    }
+
+    final origin = tester.getTopLeft(find.byType(ThemeModeSelector));
+    final modes = [ThemeMode.light, ThemeMode.dark, ThemeMode.system];
+    for (var i = 0; i < modes.length; i++) {
+      final pointer = await tester.startGesture(
+        origin + Offset(20 + i * 40, 2),
+      );
+      await tester.pump();
+      expect(controller.mode, isNot(modes[i]));
+      await pointer.up();
+      await tester.pumpAndSettle();
+      expect(controller.mode, modes[i]);
+    }
+  });
+
   testWidgets(
     'sign in screen fits at 320dp with selector and fields accessible',
     (tester) async {
