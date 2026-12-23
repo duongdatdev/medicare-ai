@@ -19,7 +19,7 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
-    "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
+    "test:e2e": "node --env-file=.env --test --test-concurrency=1 \"test/e2e/*.e2e.mjs\"",
     "test:smoke": "node --env-file=.env test/api-smoke.mjs"
   },
   "dependencies": {
