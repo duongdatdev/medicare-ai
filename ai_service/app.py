@@ -66,10 +66,12 @@ def chat(request: ChatRequest):
     if not symptoms:
         raise HTTPException(status_code=400, detail="Thiếu mô tả triệu chứng.")
 
-    try:
-        from .symptom_analyzer import analyze_symptoms
+    from .symptom_analyzer import GeminiRequestError, analyze_symptoms
 
+    try:
         results = analyze_symptoms(symptoms, SERVICE_DIR)
+    except GeminiRequestError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from None
     except RuntimeError as error:
         raise HTTPException(status_code=503, detail=str(error)) from None
     except Exception as error:
