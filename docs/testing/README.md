@@ -27,4 +27,21 @@ Kiểm tra: `curl localhost:3000/` trả `401`, `curl localhost:8000/health` tr�
 cd backend && npm run lint && npm test          # unit BE
 ai_service/.venv/bin/python -m pytest ai_service/test_service.py
 flutter analyze && flutter test                  # unit + widget FE
+cd backend && npm run test:cov                   # unit BE + coverage (báo cáo HTML ở backend/coverage/)
 ```
+
+## Coverage baseline (unit BE, 2026-12-23)
+
+Đo bằng `@vitest/coverage-v8` trước khi viết thêm test. Chỉ tính các file mà unit test có import tới. Controller và module chưa có unit test nên không nằm trong số này; phần đó được phủ bằng test API e2e.
+
+| Module | Statements | Branches | Functions | Lines |
+|---|---|---|---|---|
+| **Tổng** | **61.36%** | **43.76%** | **50.46%** | **67.59%** |
+| ai | 28.57% | 20% | 30% | 30.95% |
+| auth | 59.03% | 42.22% | 58.33% | 67.6% |
+| billing | 82.6% | 65% | 86.66% | 90.19% |
+| disease | 57.14% | 20% | 50% | 57.89% |
+| doctor | 64.39% | 49.09% | 50% | 71% |
+| news | 38.46% | 18.18% | 50% | 40% |
+| patient | 73.58% | 57.14% | 31.25% | 79.78% |
+| payment | 53.08% | 37.03% | 40% | 60.6% |
