@@ -22,6 +22,24 @@ The bank demo tools read SSH settings from the ignored `tool/clinic.local.json`,
 
 The API serves Swagger UI at `http://localhost:3000/api`, health at `/`, and image uploads under `/uploads/`. Configure SePay and VietQR receiving details using the backend environment variables before using real payments. The webhook can be exercised with a simulated request during development.
 
+## Android release builds
+
+For a hosted API, create the ignored local `api.local.json` with an HTTPS `API_BASE`,
+then run the release helper from the repository root:
+
+```powershell
+pwsh -NoProfile -File tool/android/build-release.ps1
+```
+
+The helper builds the release APK and prints its SHA-256. The equivalent direct
+command is `flutter build apk --release --dart-define-from-file=api.local.json`.
+**Do not add `--no-pub` to the release build** after running `flutter pub get`
+or tests: Flutter must regenerate Android plugin tooling in release mode to
+exclude dev-only plugins such as `integration_test`. Otherwise the generated
+registrant can reference an Android class missing from the release classpath.
+Do not remove integration tests or manually edit the generated registrant.
+
+Output: `build/app/outputs/flutter-apk/app-release.apk`.
 ## Checks
 
 ```powershell
