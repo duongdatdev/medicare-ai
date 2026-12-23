@@ -12,12 +12,14 @@ docker compose --env-file backend/.env up -d
 docker compose exec -T postgres psql -U postgres -c 'DROP DATABASE IF EXISTS dacn_test' -c 'CREATE DATABASE dacn_test'
 
 # 3. Backend :3000. Migration tự chạy khi khởi động (migrationsRun: true), admin được bootstrap từ backend/.env
-cd backend && DB_NAME=dacn_test npm run start:dev
+cd backend && DB_NAME=dacn_test SEPAY_API_KEY=local-e2e-sepay-key npm run start:dev
 
 # 4. AI service :8000 (chạy từ gốc repo). Cần ai_service/skin_disease_swinv2_best.pth (đã gitignore) và GEMINI_API_KEY trong ai_service/.env
 ai_service/.venv/bin/python -m pip install -r ai_service/requirements.txt pytest httpx
 ai_service/.venv/bin/uvicorn ai_service.app:app --host 0.0.0.0 --port 8000
 ```
+
+`SEPAY_API_KEY` để trống thì webhook từ chối mọi request (503); khi test, BE và bộ e2e dùng chung một key giả.
 
 Kiểm tra: `curl localhost:3000/` trả `401`, `curl localhost:8000/health` trả `{"status":"ok",...}`.
 
@@ -25,6 +27,7 @@ Kiểm tra: `curl localhost:3000/` trả `401`, `curl localhost:8000/health` tr�
 
 ```bash
 cd backend && npm run lint && npm test          # unit BE
+cd backend && SEPAY_API_KEY=local-e2e-sepay-key npm run test:e2e  # API e2e, cần BE ở trên đang chạy
 ai_service/.venv/bin/python -m pytest ai_service/test_service.py
 flutter analyze && flutter test                  # unit + widget FE
 cd backend && npm run test:cov                   # unit BE + coverage (báo cáo HTML ở backend/coverage/)
@@ -58,4 +61,4 @@ cd backend && npm run test:cov                   # unit BE + coverage (báo cáo
 | ID | Mô tả | Cách tái hiện | Mức độ | Commit sửa |
 |---|---|---|---|---|
 | BUG-01 (FIX-04) | Tuổi để trống hoặc toàn khoảng trắng bị `@Type(() => Number)` đổi thành `0`, qua được `@IsInt()` | Đăng ký với `age=""` qua multipart: trả 201 với tuổi 0 | P1 | `b73f37a` |
-| BUG-02 | Body của `register-shift`, `confirm-appointment`, `cancel-appointment`, `reschedule-appointment`, `re-examination` (doctor) không có DTO: body rỗng gây 500; hủy lịch không có `reason` vẫn trả 201 nhưng lịch không bị hủy | `POST /doctor/register-shift` với `{}` trả 500 | P1 | _(commit Bugfix BUG-02)_ |
+| BUG-02 | Body của `register-shift`, `confirm-appointment`, `cancel-appointment`, `reschedule-appointment`, `re-examination` (doctor) không có DTO: body rỗng gây 500; hủy lịch không có `reason` vẫn trả 201 nhưng lịch không bị hủy | `POST /doctor/register-shift` với `{}` trả 500 | P1 | `97108d4` |
