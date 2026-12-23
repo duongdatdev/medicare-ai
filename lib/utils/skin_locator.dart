@@ -33,6 +33,19 @@ class SkinTileGrid {
   Uint8List? segment(Uint8List luma, SkinSegmenter model) =>
       model.predict(luma, _uv);
 
+  /// Mean skin probability in the middle half of the 24×24 guide. Use
+  /// unthresholded scores so a barely connected patch cannot imply certainty.
+  static double centerConfidence(Uint8List probabilities) {
+    if (probabilities.length != 24 * 24) return 0;
+    var total = 0;
+    for (var y = 6; y < 18; y++) {
+      for (var x = 6; x < 18; x++) {
+        total += probabilities[y * 24 + x];
+      }
+    }
+    return total / (12 * 12 * 256);
+  }
+
   /// The INT8 sigmoid output has a scale of 1/256. Threshold at 0.25,
   /// near the validation IoU peak, then reject competing components.
   static SkinRegion? fromMask(

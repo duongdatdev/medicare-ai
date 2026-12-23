@@ -279,6 +279,30 @@ abstract final class LesionFrameAnalyzer {
     return repeatedAcrossLines(1, size) && repeatedAcrossLines(size, 1);
   }
 
+  // A door seam may span most of the guide. Check a two-pixel difference
+  // in 12 five-pixel segments, requiring consistent polarity in at least 10.
+  // The sampled rectangle stays inside the circular 96×96 guide.
+  static bool _hasLongEdge(Uint8List luma) {
+    bool scan(int across, int along) {
+      for (var x = 12; x < 80; x++) {
+        var positive = 0, negative = 0;
+        var i = x * across + 18 * along;
+        for (var segment = 0; segment < 12; segment++) {
+          var delta = 0;
+          for (var j = 0; j < 5; j++, i += along) {
+            delta += luma[i + 2 * across] - luma[i];
+          }
+          if (delta > 50) positive++;
+          if (delta < -50) negative++;
+        }
+        if (positive >= 10 || negative >= 10) return true;
+      }
+      return false;
+    }
+
+    return scan(1, gridSize) || scan(gridSize, 1);
+  }
+
   /// Analyzes a square [gridSize]x[gridSize] grayscale luma grid (`0..255`).
   ///
   /// When [circularMask] is `true`, pixels outside the inscribed circle are
@@ -540,16 +564,41 @@ abstract final class LesionFrameAnalyzer {
     // Warm materials can pass the whole-frame classifier. When inference
     // succeeds, require one connected patch covering both guide and core.
     // A missing runtime still uses the original tile-based review path.
+    final confidence = mask == null ? 0.0 : SkinTileGrid.centerConfidence(mask);
+    final uniformSurface =
+        mask != null &&
+        (chroma!.sumStd < 2 ||
+            (confidence < .55 && chroma.cbStd < 3 && chroma.crStd < 3)) &&
+        _hasLongEdge(luma);
     final insufficientMask =
         mask != null &&
-        (region == null || region.coverage < .20 || region.coreCoverage < .25);
+        (region == null ||
+            region.coverage < .20 ||
+            region.coreCoverage < .25 ||
+            confidence < .40);
+    // A contrasting background can skew global contrast and salience.
+    // Trust a confident, well-centered patch only with independent color
+    // support. Keep hard limits for extreme contrast and offset.
+    final strongCenter =
+        confidence >= .55 &&
+        region != null &&
+        region.coverage >= .35 &&
+        region.coreCoverage >= .65 &&
+        region.center.distance < .32 &&
+        chroma!.centralRatio >= .65 &&
+        chroma.ratio >= .38 &&
+        centroidOffset < .36 &&
+        stdDev < 80;
     final displacedSkin =
         region != null &&
         region.center.distance > maxCentroidOffset &&
         region.coreCoverage < .5;
-    if (_hasGridPattern(luma, size, circularMask) ||
+    if (uniformSurface ||
+        _hasGridPattern(luma, size, circularMask) ||
         (stdDev < minSubjectStdDev && centerEdgeMean < 3.0)) {
       framing = FramingState.noSubject;
+    } else if (strongCenter) {
+      framing = FramingState.ok;
     } else if ((unlikelySkin || insufficientMask) && displacedSkin) {
       framing = FramingState.offCenter;
     } else if (insufficientMask ||

@@ -306,3 +306,56 @@ crops produced four missing-subject and two off-center warnings. With an
 additional center crop to 72% of the width, two door JPEGs still passed.
 This tests screenshot replay rather than raw sensor output. No screenshots
 or benchmark photos are distributed.
+
+## Center confidence and persistent edges
+
+The next revision keeps the same INT8 weights. It averages raw probabilities
+over the central 12×12 of the 24×24 output. A connected component alone can
+pass the old threshold even when most scores barely exceed 0.25. Require a
+central mean of 0.40. At 0.55 or above, a well-centered component with
+sufficient chroma coverage can outweigh contrast or salience at the rim.
+Exposure, sharpness, flat-frame and grid checks still apply.
+
+A long horizontal or vertical edge on a low-color-variation surface can
+indicate furniture. For this check, 10 of 12 consecutive five-sample
+segments must show a consistent brightness step in the same direction.
+This heuristic may also reject skin near a straight shadow or other boundary.
+
+### Paired results against a8fe783
+
+The 1,540 previous examples were used to select thresholds. Results on them
+measure regression behavior. For the first 1,480, baseline JPEG decisions
+came from the previous run with verified hashes. Both versions were run on
+the remaining 60 indoor controls and all 240 new inputs.
+
+The evaluation-only set uses seed 23122644 and contains 120 new
+[SCIN](https://github.com/google-research-datasets/scin) close-ups from
+distinct cases, excluding cases with any previous image. There are 20 per
+US-estimated Monk level 1–6. New [MINC test](https://huggingface.co/datasets/mcimpoi/minc-2500_split_1)
+examples include 30 wood and 15 each of carpet, fabric, leather, painted
+surface, tile and wallpaper. Exact SHA-256 and perceptual duplicate checks
+excluded previous benchmark images and PAD/COCO training examples. Thresholds
+were fixed before examining results on these 240 images.
+
+| Inputs | JPEG ready | BGRA ready | YUV420 ready |
+| --- | ---: | ---: | ---: |
+| Previous skin (840) | 639 → 702 | 632 → 692 | 629 → 690 |
+| Previous objects (700) | 18 → 9 | 11 → 7 | 15 → 9 |
+| New skin (120) | 82 → 98 | 76 → 97 | 76 → 94 |
+| New materials (120) | 6 → 1 | 6 → 1 | 6 → 1 |
+
+Among new JPEGs, 19 skin images became ready and three acquired warnings.
+One carpet image still passed. No new wood image passed. With ready treated
+as a proxy for skin, 217/240 matched the source labels vs 196/240 before.
+These labels do not establish capture quality or clinical correctness.
+Across all 1,780 images, a 90° rotation flipped 70 ready decisions vs 56
+before, and stronger JPEG compression flipped 89 vs 81. All artificial dark
+and bright variants and 1,779 blur variants triggered the expected warning
+on each version. Physical hardware and new Monk levels 7–10 remain untested.
+
+On a Pixel 6 API 36 emulator, replaying the same 81 live frames of the
+virtual wooden door through both analyzers produced 70 ready frames before
+and zero after. Three-frame stabilization yielded 46 vs zero green states.
+These adjacent frames are correlated. Three supplied screenshots were also
+tested at seven crop radii each, uncompressed and JPEG-encoded. Seven of 42
+variants were ready before and none after. Screenshots were used in development.
