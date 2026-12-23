@@ -33,6 +33,12 @@ cd backend && npm run test:routes  # đối chiếu: mọi route trong controlle
 cd backend && SEPAY_API_KEY=local-e2e-sepay-key npm run test:e2e  # API e2e, cần BE và AI ở trên đang chạy; thêm AI_LIVE=1 để chạy cả test gọi Gemini (tốn quota)
 ai_service/.venv/bin/python -m pytest ai_service/test_service.py
 flutter analyze && flutter test                  # unit + widget FE
+# FE integration test trên iOS Simulator (cần BE ở trên đang chạy). Lấy id simulator bằng `xcrun simctl list devices available`.
+# Tài khoản admin lấy từ backend/.env, truyền qua --dart-define nên không nằm trong repo.
+xcrun simctl boot <simulator-id>; open -a Simulator
+set -a; . backend/.env; set +a
+flutter test integration_test -d <simulator-id> \
+  --dart-define=E2E_ADMIN_EMAIL="$BOOTSTRAP_ADMIN_EMAIL" --dart-define=E2E_ADMIN_PASSWORD="$BOOTSTRAP_ADMIN_PASSWORD"
 cd backend && npm run test:cov                   # unit BE + coverage (báo cáo HTML ở backend/coverage/)
 ```
 
