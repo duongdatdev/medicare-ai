@@ -7,9 +7,9 @@ class Api {
     const override = String.fromEnvironment('API_BASE');
     final baseUrl = override.isNotEmpty
         ? override
-        : kIsWeb || defaultTargetPlatform == TargetPlatform.iOS
-        ? 'http://localhost:3000'
-        : 'http://10.0.2.2:3000';
+        : !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+        ? 'http://10.0.2.2:3000'
+        : 'http://localhost:3000';
     client = Dio(BaseOptions(baseUrl: baseUrl));
     client.interceptors.add(
       InterceptorsWrapper(

@@ -26,6 +26,7 @@ export class Appointment {
   @Column({ type: 'boolean', nullable: true }) examFeeCovered: boolean | null;
   @Column({ type: 'varchar', length: 15, nullable: true }) insuranceCardNumber: string | null;
   @Column({ type: 'varchar', nullable: true }) paymentMethod: 'cash' | 'qr' | null;
+  @Column({ type: 'varchar', nullable: true, unique: true }) paymentCode: string | null;
   @Column({ default: 'unpaid' }) paymentStatus: 'unpaid' | 'pending' | 'paid';
   @Column({ type: 'timestamp', nullable: true }) paidAt: Date | null;
   @Column({ type: 'int', nullable: true }) paidBy: number | null;

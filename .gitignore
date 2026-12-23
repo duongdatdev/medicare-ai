@@ -51,3 +51,8 @@ app.*.map.json
 /docs/_specs/
 /docs/_plans/
 /docs/testing/
+
+# Local API and SSH settings
+/api.local.json
+/tool/clinic.local.json
+/tool/connect-oracle.cmd
