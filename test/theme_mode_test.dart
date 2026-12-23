@@ -61,24 +61,16 @@ void main() {
     expect(controller.mode, ThemeMode.system);
   });
 
-  testWidgets('login selector changes the app theme and animates selection', (
-    tester,
-  ) async {
+  testWidgets('selector changes mode and animates selection', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final themeController = ClinicThemeController();
     await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider(create: (_) => Session()..restore()),
-          ChangeNotifierProvider.value(value: themeController),
-        ],
-        child: const DacnApp(),
+      ChangeNotifierProvider.value(
+        value: themeController,
+        child: const MaterialApp(
+          home: Scaffold(body: Center(child: ThemeModeSelector())),
+        ),
       ),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
-      ThemeMode.system,
     );
     final indicator = find.byType(AnimatedPositioned).first;
     final start = tester.getTopLeft(indicator);
@@ -87,14 +79,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     final middle = tester.getTopLeft(indicator);
     expect(middle.dx, lessThan(start.dx));
-    expect(middle.dx, greaterThan(start.dx - 60));
-    await tester.pumpAndSettle();
+    expect(middle.dx, greaterThan(start.dx - 80));
     await tester.pumpAndSettle();
     expect(themeController.mode, ThemeMode.dark);
-    expect(
-      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
-      ThemeMode.dark,
-    );
   });
 
   testWidgets(
@@ -117,6 +104,10 @@ void main() {
         tester.getSize(track).height,
         30,
       ); // 36px outer track with 3px inset.
+      final origin = tester.getTopLeft(find.byType(ThemeModeSelector));
+      await tester.tapAt(origin + const Offset(4, 4));
+      await tester.pumpAndSettle();
+      expect(controller.mode, ThemeMode.light);
       await tester.tap(find.bySemanticsLabel('Sáng'));
       await tester.pumpAndSettle();
       expect(controller.mode, ThemeMode.light);
@@ -137,18 +128,36 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       SharedPreferences.setMockInitialValues({});
+      final themeController = ClinicThemeController();
       await tester.pumpWidget(
         MultiProvider(
           providers: [
             ChangeNotifierProvider(create: (_) => Session()..restore()),
-            ChangeNotifierProvider(create: (_) => ClinicThemeController()),
+            ChangeNotifierProvider.value(value: themeController),
           ],
           child: const DacnApp(),
         ),
       );
       await tester.pumpAndSettle();
       expect(find.byType(SignInScreen), findsOneWidget);
+      expect(find.byTooltip('Giao diện: Theo hệ thống'), findsOneWidget);
+      expect(find.byType(TextFormField), findsWidgets);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('Giao diện: Theo hệ thống'));
+      await tester.pumpAndSettle();
       expect(find.byType(ThemeModeSelector), findsOneWidget);
+      expect(find.bySemanticsLabel('Theo hệ thống'), findsOneWidget);
+      expect(find.byType(TextFormField), findsWidgets);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.bySemanticsLabel('Tối').last);
+      await tester.pumpAndSettle();
+      expect(themeController.mode, ThemeMode.dark);
+      expect(find.byType(ThemeModeSelector), findsNothing);
+      expect(find.byTooltip('Giao diện: Tối'), findsOneWidget);
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+        ThemeMode.dark,
+      );
       expect(find.byType(TextFormField), findsWidgets);
       expect(tester.takeException(), isNull);
     },
