@@ -3,6 +3,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { CurrentUser, Roles } from '../auth/auth.decorators.js';
+import { ChatDto } from './ai.dto.js';
 import { AiService } from './ai.service.js';
 
 interface UploadedImage { buffer: Buffer; mimetype: string; originalname?: string; }
@@ -17,7 +18,7 @@ export class AiController {
   diagnose(@UploadedFile() image: UploadedImage) { return this.ai.diagnose(image as never); }
 
   @Post('chat') @HttpCode(200)
-  chat(@Body('symptoms') symptoms: string) { return this.ai.chat(symptoms); }
+  chat(@Body() { symptoms }: ChatDto) { return this.ai.chat(symptoms); }
 
   @Roles('patient') @Post('report') @ApiConsumes('multipart/form-data') @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 2 * 1024 * 1024 } }))
   async report(@CurrentUser() user: { patientId: number }, @UploadedFile() image: UploadedImage | undefined, @Body('symptoms') symptoms: string, @Body('appointmentId') appointmentId: string | undefined, @Res() response: Response) {
