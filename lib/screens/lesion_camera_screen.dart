@@ -1057,75 +1057,71 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
   ) {
     return Scaffold(
       backgroundColor: Colors.black,
-      body: Column(
-        children: [
-          SafeArea(
-            bottom: false,
-            child: SizedBox(
-              height: _topBarContentHeight,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Row(
-                  children: [
-                    IconButton(
-                      tooltip: 'Quay lại',
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
-                      ),
-                      icon: const Icon(Icons.arrow_back, color: Colors.white),
-                      onPressed: _retake,
+      body: LesionReviewLayout(
+        header: SafeArea(
+          bottom: false,
+          child: SizedBox(
+            height: _topBarContentHeight,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Quay lại',
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
                     ),
-                    const Expanded(
-                      child: Text(
-                        'Xem lại ảnh chụp',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 17.5,
-                          fontWeight: FontWeight.w700,
-                        ),
+                    icon: const Icon(Icons.arrow_back, color: Colors.white),
+                    onPressed: _retake,
+                  ),
+                  const Expanded(
+                    child: Text(
+                      'Xem lại ảnh chụp',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 17.5,
+                        fontWeight: FontWeight.w700,
                       ),
-                    ),
-                    const SizedBox(width: 48),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Expanded(
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: AspectRatio(
-                  aspectRatio: 1,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: analysis.isReady
-                            ? LesionCameraPalette.readyRing
-                            : LesionCameraPalette.warningRing,
-                        width: 2.8,
-                      ),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(17.2),
-                      child: Image.memory(bytes, fit: BoxFit.cover),
                     ),
                   ),
+                  const SizedBox(width: 48),
+                ],
+              ),
+            ),
+          ),
+        ),
+        preview: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: analysis.isReady
+                        ? LesionCameraPalette.readyRing
+                        : LesionCameraPalette.warningRing,
+                    width: 2.8,
+                  ),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(17.2),
+                  child: Image.memory(bytes, fit: BoxFit.cover),
                 ),
               ),
             ),
           ),
-          LesionReviewBottomPanel(
-            analysis: analysis,
-            secondaryLabel: 'Chụp lại',
-            secondaryIcon: Icons.refresh,
-            onSecondary: _retake,
-            onConfirm: _confirmCaptured,
-          ),
-        ],
+        ),
+        panel: LesionReviewBottomPanel(
+          analysis: analysis,
+          secondaryLabel: 'Chụp lại',
+          secondaryIcon: Icons.refresh,
+          onSecondary: _retake,
+          onConfirm: _confirmCaptured,
+        ),
       ),
     );
   }

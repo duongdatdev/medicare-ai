@@ -312,25 +312,41 @@ void main() {
     });
   }
 
-  testWidgets('review and confirm in a short 640x360 landscape viewport', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(640, 360));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
-    final result = LesionFrameReviewScreen.open(
-      tester.element(find.byType(Scaffold)),
-      imageBytes: img.encodeJpg(img.Image(width: 160, height: 120)),
-      filename: 'landscape.jpg',
+  for (final scale in [1.0, 1.5]) {
+    testWidgets(
+      'review and confirm in a short 640x360 landscape viewport at ${scale}x',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(640, 360));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            home: const Scaffold(),
+          ),
+        );
+        final result = LesionFrameReviewScreen.open(
+          tester.element(find.byType(Scaffold)),
+          imageBytes: img.encodeJpg(img.Image(width: 160, height: 120)),
+          filename: 'landscape.jpg',
+        );
+        await _waitForReview(tester);
+        expect(tester.takeException(), isNull);
+        final viewer = find.byType(InteractiveViewer);
+        expect(tester.getSize(viewer).height, greaterThanOrEqualTo(100));
+        expect(viewer.hitTestable(), findsOneWidget);
+        final confirm = find.text('Vẫn dùng ảnh này');
+        expect(confirm.hitTestable(), findsOneWidget);
+        await tester.tap(confirm);
+        await tester.pumpAndSettle();
+        expect((await result)!.bytes, isNotEmpty);
+      },
     );
-    await _waitForReview(tester);
-    expect(tester.takeException(), isNull);
-    final confirm = find.text('Vẫn dùng ảnh này');
-    expect(confirm.hitTestable(), findsOneWidget);
-    await tester.tap(confirm);
-    await tester.pumpAndSettle();
-    expect((await result)!.bytes, isNotEmpty);
-  });
+  }
 
   testWidgets('square gallery image keeps its full frame and reviewed JPEG', (
     tester,

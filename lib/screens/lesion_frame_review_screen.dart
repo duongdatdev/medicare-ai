@@ -341,175 +341,167 @@ class _LesionFrameReviewScreenState extends State<LesionFrameReviewScreen> {
 
     return Scaffold(
       backgroundColor: Colors.black,
-      body: Column(
-        children: [
-          SafeArea(
-            bottom: false,
-            child: SizedBox(
-              height: 56,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Row(
-                  children: [
-                    IconButton(
-                      tooltip: 'Quay lại',
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
-                      ),
-                      icon: const Icon(Icons.arrow_back, color: Colors.white),
-                      onPressed: () => Navigator.pop(context),
+      body: LesionReviewLayout(
+        header: SafeArea(
+          bottom: false,
+          child: SizedBox(
+            height: 56,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Quay lại',
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
                     ),
-                    Expanded(
-                      child: Text(
-                        widget.title,
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 17.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Hướng dẫn chụp chuẩn',
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
-                      ),
-                      onPressed: _openHelp,
-                      icon: const Icon(
-                        Icons.help_outline,
+                    icon: const Icon(Icons.arrow_back, color: Colors.white),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
                         color: Colors.white,
+                        fontSize: 17.5,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  IconButton(
+                    tooltip: 'Hướng dẫn chụp chuẩn',
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    onPressed: _openHelp,
+                    icon: const Icon(Icons.help_outline, color: Colors.white),
+                  ),
+                ],
               ),
             ),
           ),
-          Expanded(
-            child: _decodeError
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.broken_image_outlined,
-                            color: Colors.white70,
-                            size: 48,
-                          ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'Không đọc được tệp ảnh đã chọn.',
-                            style: TextStyle(color: Colors.white, fontSize: 15),
-                          ),
-                          const SizedBox(height: 16),
-                          FilledButton(
-                            onPressed: () => Navigator.pop(context),
-                            child: const Text('Quay lại'),
-                          ),
-                        ],
+        ),
+        preview: _decodeError
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.broken_image_outlined,
+                        color: Colors.white70,
+                        size: 48,
                       ),
-                    ),
-                  )
-                : LayoutBuilder(
-                    builder: (context, constraints) {
-                      final size = constraints.biggest;
-                      if (size != _viewportSize) {
-                        // Hint text may wrap after a pan. Preserve the selected
-                        // image region when the review panel changes height.
-                        final previous = _decoded != null && !_viewportSize.isEmpty
-                            ? _currentNormalizedCrop()
-                            : null;
-                        _viewportSize = size;
-                        _fitImage(size, previousCrop: previous);
-                      }
-                      return Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          InteractiveViewer(
-                            transformationController: _txController,
-                            minScale: _minScale,
-                            maxScale: _minScale * 6,
-                            boundaryMargin: const EdgeInsets.all(
-                              double.infinity,
-                            ),
-                            onInteractionEnd: (_) => _evaluateNow(),
-                            child: SizedBox(
-                              width: size.width,
-                              height: size.height,
-                              child: Image.memory(
-                                widget.imageBytes,
-                                fit: BoxFit.contain,
-                                errorBuilder: (_, _, _) {
-                                  // The platform codec and the analysis
-                                  // decoder can support different formats.
-                                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                                    if (mounted && !_decodeError) {
-                                      setState(() => _decodeError = true);
-                                    }
-                                  });
-                                  return const SizedBox.shrink();
-                                },
-                              ),
-                            ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Không đọc được tệp ảnh đã chọn.',
+                        style: TextStyle(color: Colors.white, fontSize: 15),
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Quay lại'),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  final size = constraints.biggest;
+                  if (size != _viewportSize) {
+                    // Hint text may wrap after a pan. Preserve the selected
+                    // image region when the review panel changes height.
+                    final previous = _decoded != null && !_viewportSize.isEmpty
+                        ? _currentNormalizedCrop()
+                        : null;
+                    _viewportSize = size;
+                    _fitImage(size, previousCrop: previous);
+                  }
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      InteractiveViewer(
+                        transformationController: _txController,
+                        minScale: _minScale,
+                        maxScale: _minScale * 6,
+                        boundaryMargin: const EdgeInsets.all(double.infinity),
+                        onInteractionEnd: (_) => _evaluateNow(),
+                        child: SizedBox(
+                          width: size.width,
+                          height: size.height,
+                          child: Image.memory(
+                            widget.imageBytes,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) {
+                              // The platform codec and the analysis
+                              // decoder can support different formats.
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (mounted && !_decodeError) {
+                                  setState(() => _decodeError = true);
+                                }
+                              });
+                              return const SizedBox.shrink();
+                            },
                           ),
-                          IgnorePointer(
-                            child: CustomPaint(
-                              painter: SquareFrameOverlayPainter(
-                                frameColor: frameColor,
-                                fraction: _frameFraction,
-                                scrimOpacity: 0.58,
-                              ),
-                            ),
+                        ),
+                      ),
+                      IgnorePointer(
+                        child: CustomPaint(
+                          painter: SquareFrameOverlayPainter(
+                            frameColor: frameColor,
+                            fraction: _frameFraction,
+                            scrimOpacity: 0.58,
                           ),
-                          Positioned(
-                            top: 10,
-                            left: 16,
-                            right: 16,
-                            child: IgnorePointer(
-                              child: Center(
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black.withValues(alpha: 0.62),
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: const Text(
-                                    'Kéo hoặc chụm ngón tay để căn vùng da',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
+                        ),
+                      ),
+                      Positioned(
+                        top: 10,
+                        left: 16,
+                        right: 16,
+                        child: IgnorePointer(
+                          child: Center(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.62),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: const Text(
+                                'Kéo hoặc chụm ngón tay để căn vùng da',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ),
                           ),
-                        ],
-                      );
-                    },
-                  ),
-          ),
-          if (!_decodeError)
-            LesionReviewBottomPanel(
-              analysis: analysis,
-              secondaryLabel: widget.retakeLabel,
-              saving: _processing && analysis != null,
-              onSecondary: () => Navigator.pop(context),
-              onConfirm: analysis == null ? null : _confirm,
-            ),
-        ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+        panel: _decodeError
+            ? null
+            : LesionReviewBottomPanel(
+                analysis: analysis,
+                secondaryLabel: widget.retakeLabel,
+                saving: _processing && analysis != null,
+                onSecondary: () => Navigator.pop(context),
+                onConfirm: analysis == null ? null : _confirm,
+              ),
       ),
     );
   }

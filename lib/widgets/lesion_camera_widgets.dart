@@ -977,6 +977,35 @@ class _HelpExampleCard extends StatelessWidget {
   }
 }
 
+/// Reserve space for the photo even when the review hints wrap.
+class LesionReviewLayout extends StatelessWidget {
+  const LesionReviewLayout({
+    required this.header,
+    required this.preview,
+    this.panel,
+    super.key,
+  });
+
+  final Widget header;
+  final Widget preview;
+  final LesionReviewBottomPanel? panel;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Column(
+      children: [
+        header,
+        Expanded(child: preview),
+        if (panel != null)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: constraints.maxHeight / 2),
+            child: panel,
+          ),
+      ],
+    ),
+  );
+}
+
 /// Unified dark-teal bottom panel for post-capture (`Xem lại ảnh chụp`) and
 /// post-gallery-pick (`LesionFrameReviewScreen`) confirmation screens.
 class LesionReviewBottomPanel extends StatelessWidget {
@@ -1008,9 +1037,7 @@ class LesionReviewBottomPanel extends StatelessWidget {
               : LesionCameraPalette.warningRing);
     final headline = current == null
         ? 'Đang kiểm tra ảnh…'
-        : (ready
-              ? 'Ảnh đủ sáng và rõ nét'
-              : 'Kiểm tra lại ảnh');
+        : (ready ? 'Ảnh đủ sáng và rõ nét' : 'Kiểm tra lại ảnh');
 
     return Container(
       decoration: const BoxDecoration(
@@ -1025,79 +1052,90 @@ class LesionReviewBottomPanel extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 1),
-                    child: current == null
-                        ? const SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Icon(
-                            ready
-                                ? Icons.check_circle_rounded
-                                : Icons.warning_amber_rounded,
-                            color: statusColor,
-                            size: 22,
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 1),
+                            child: current == null
+                                ? const SizedBox.square(
+                                    dimension: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Icon(
+                                    ready
+                                        ? Icons.check_circle_rounded
+                                        : Icons.warning_amber_rounded,
+                                    color: statusColor,
+                                    size: 22,
+                                  ),
                           ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          headline,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.w700,
-                            height: 1.25,
-                          ),
-                        ),
-                        if (current != null) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            current.primaryHint,
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.85),
-                              fontSize: 13,
-                              height: 1.3,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  headline,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 16.5,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.25,
+                                  ),
+                                ),
+                                if (current != null) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    current.primaryHint,
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.85,
+                                      ),
+                                      fontSize: 13,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                         ],
+                      ),
+                      if (current != null) ...[
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            _ReviewMetricPill(
+                              label: current.lightingLabel,
+                              ok: current.lightingOk,
+                            ),
+                            _ReviewMetricPill(
+                              label: current.sharpnessLabel,
+                              ok: current.sharpnessOk,
+                            ),
+                            _ReviewMetricPill(
+                              label: current.framingLabel,
+                              ok: current.framingOk,
+                            ),
+                          ],
+                        ),
                       ],
-                    ),
+                    ],
                   ),
-                ],
-              ),
-              if (current != null) ...[
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    _ReviewMetricPill(
-                      label: current.lightingLabel,
-                      ok: current.lightingOk,
-                    ),
-                    _ReviewMetricPill(
-                      label: current.sharpnessLabel,
-                      ok: current.sharpnessOk,
-                    ),
-                    _ReviewMetricPill(
-                      label: current.framingLabel,
-                      ok: current.framingOk,
-                    ),
-                  ],
                 ),
-              ],
+              ),
               const SizedBox(height: 16),
               Row(
                 children: [
