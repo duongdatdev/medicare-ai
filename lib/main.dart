@@ -46,6 +46,15 @@ class DacnApp extends StatelessWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: mode,
+      themeAnimationDuration:
+          WidgetsBinding
+              .instance
+              .platformDispatcher
+              .accessibilityFeatures
+              .disableAnimations
+          ? Duration.zero
+          : const Duration(milliseconds: 240),
+      themeAnimationCurve: Curves.easeInOutCubic,
       home: const AuthGate(),
     );
   }
@@ -262,16 +271,13 @@ class _SignInScreenState extends State<SignInScreen> {
               style: Theme.of(context).textTheme.headlineSmall
                   ?.copyWith(fontWeight: FontWeight.w800),
             ),
-            const Align(
-              alignment: Alignment.centerRight,
-              child: ThemeModeSelector(),
-            ),
-            const SizedBox(height: 4),
             Text(
               'Đăng nhập bằng tài khoản của bạn để tiếp tục',
               style: Theme.of(context).textTheme.bodyMedium
                   ?.copyWith(color: AppColors.of(context).textSecondary),
             ),
+            const SizedBox(height: 16),
+            const Center(child: ThemeModeSelector()),
             const SizedBox(height: 22),
             TextFormField(
               controller: _email,
@@ -467,15 +473,16 @@ class _RoleHomeState extends State<RoleHome> {
   @override
   Widget build(BuildContext context) {
     final session = maybeSession(context);
-    final isWide = MediaQuery.sizeOf(context).width >= 840;
-    final extendedRail = MediaQuery.sizeOf(context).width >= 1120;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isWide = screenWidth >= 840;
+    final extendedRail = screenWidth >= 1120;
     final maxWidth = widget.role == 'admin' ? 1040.0 : 820.0;
 
     return Scaffold(
       appBar: AppBar(
         title: Row(
           children: [
-            if (!isWide) ...[
+            if (!isWide && screenWidth >= 360) ...[
               ClipRRect(
                 borderRadius: BorderRadius.circular(10),
                 child: Image.asset(
@@ -492,7 +499,7 @@ class _RoleHomeState extends State<RoleHome> {
         ),
         actions: [
           const ThemeModeSelector(compact: true),
-          if (MediaQuery.sizeOf(context).width >= 400)
+          if (screenWidth >= 480)
             Padding(
               padding: const EdgeInsets.only(right: 4),
               child: StatusBadge(label: _roleName, tone: BadgeTone.primary),
@@ -571,7 +578,10 @@ class _RoleHomeState extends State<RoleHome> {
             const VerticalDivider(width: 1),
           ],
           Expanded(
-            child: ResponsiveCenter(maxWidth: maxWidth, child: _buildBody()),
+            child: ResponsiveCenter(
+              maxWidth: maxWidth,
+              child: _animatedBody(context),
+            ),
           ),
         ],
       ),
@@ -603,6 +613,45 @@ class _RoleHomeState extends State<RoleHome> {
               label: const Text('Đặt lịch'),
             )
           : null,
+    );
+  }
+
+  Widget _animatedBody(BuildContext context) {
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final duration = reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 190);
+    return AnimatedSwitcher(
+      duration: duration,
+      reverseDuration: duration,
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      layoutBuilder: (currentChild, previousChildren) => Stack(
+        alignment: Alignment.topCenter,
+        children: [
+          for (final child in previousChildren)
+            IgnorePointer(key: child.key, ignoring: true, child: child),
+          if (currentChild != null)
+            IgnorePointer(key: currentChild.key, child: currentChild),
+        ],
+      ),
+      transitionBuilder: (child, animation) {
+        if (reduceMotion) return child;
+        return FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0.025, 0),
+              end: Offset.zero,
+            ).animate(animation),
+            child: child,
+          ),
+        );
+      },
+      child: KeyedSubtree(
+        key: ValueKey('${widget.role}-$_tab'),
+        child: _buildBody(),
+      ),
     );
   }
 
