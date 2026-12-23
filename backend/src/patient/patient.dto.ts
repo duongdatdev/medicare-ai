@@ -2,7 +2,7 @@ import { IsDateString, IsIn, IsInt, IsString, Max, Min, MinLength, ValidateIf } 
 
 // Skip a field only when it is absent. Unlike @IsOptional, null is still validated (and rejected),
 // because every profile column is NOT NULL.
-const Optional = () => ValidateIf((_object, value) => value !== undefined);
+export const Optional = () => ValidateIf((_object, value) => value !== undefined);
 
 /** Fields a patient may edit on their own profile; anything else is stripped by the global whitelist. */
 export class UpdatePatientDto {

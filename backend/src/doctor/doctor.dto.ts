@@ -1,4 +1,5 @@
-import { ArrayNotEmpty, ArrayUnique, IsArray, IsInt } from 'class-validator';
+import { ArrayNotEmpty, ArrayUnique, IsArray, IsInt, Max, Min } from 'class-validator';
+import { Optional } from '../patient/patient.dto.js';
 import { IsDateString, IsEmail, IsIn, IsOptional, IsString, MinLength } from 'class-validator';
 
 export class CompleteAppointmentDto {
@@ -17,10 +18,10 @@ export class CreateDoctorDto {
 }
 
 export class UpdateDoctorDto {
-  @IsOptional() @IsString() name?: string;
-  @IsOptional() @IsInt() age?: number;
-  @IsOptional() @IsString() phone?: string;
-  @IsOptional() @IsString() address?: string;
+  @Optional() @IsString() @MinLength(1) name?: string;
+  @Optional() @IsInt() @Min(0) @Max(150) age?: number;
+  @Optional() @IsString() @MinLength(1) phone?: string;
+  @Optional() @IsString() @MinLength(1) address?: string;
 }
 
 export class CancelShiftDto {
