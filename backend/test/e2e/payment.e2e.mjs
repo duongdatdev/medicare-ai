@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomInt } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { request } from './client.mjs';
-import { closeDb, insertBhytCard } from './db.mjs';
+import { assignPaymentCode, closeDb, insertBhytCard } from './db.mjs';
 import { adminToken, confirmedAppointment, createDisease, createDoctor, createPatient } from './fixtures.mjs';
 
 const sepayKey = process.env.SEPAY_API_KEY;
@@ -45,7 +45,7 @@ describe('payments', () => {
     assert.equal(response.status, 201, JSON.stringify(response.body));
     assert.equal(response.body.paymentStatus, 'pending');
     assert.equal(response.body.qr.amount, bill.payable);
-    assert.equal(response.body.qr.content, `DACN${bill.id}`);
+    assert.match(response.body.qr.content, /^TT\d{4}$/);
     assert.ok(response.body.qr.payload.includes(`54${String(String(bill.payable).length).padStart(2, '0')}${bill.payable}`));
     assert.match(response.body.qr.payload, /6304[0-9A-F]{4}$/);
     assert.equal((await pay(bill.id, 'qr')).status, 400);
@@ -64,32 +64,32 @@ describe('payments', () => {
 
   describe('SePay webhook', () => {
     it('rejects a wrong or missing API key', async () => {
-      const body = { id: ++sepayId, content: 'DACN1', transferAmount: 1, transferType: 'in' };
+      const body = { id: ++sepayId, content: 'TT0001', transferAmount: 1, transferType: 'in' };
       assert.equal((await request('/payments/sepay-webhook', { method: 'POST', body, headers: { authorization: 'Apikey wrong' } })).status, 401);
       assert.equal((await request('/payments/sepay-webhook', { method: 'POST', body })).status, 401);
     });
 
     it('ignores outgoing transfers', async () => {
       const bill = await billed();
-      await pay(bill.id, 'qr');
-      const response = await sepay({ id: ++sepayId, content: `DACN${bill.id}`, transferAmount: bill.payable, transferType: 'out' });
+      const code = (await pay(bill.id, 'qr')).body.qr.content;
+      const response = await sepay({ id: ++sepayId, content: code, transferAmount: bill.payable, transferType: 'out' });
       assert.equal(response.status, 200);
       assert.equal((await appointmentOf(bill.id)).paymentStatus, 'pending');
     });
 
     it('keeps a bill pending and flags the transfer when the amount differs', async () => {
       const bill = await billed();
-      await pay(bill.id, 'qr');
+      const code = (await pay(bill.id, 'qr')).body.qr.content;
       const id = ++sepayId;
-      assert.equal((await sepay({ id, content: `DACN${bill.id}`, transferAmount: bill.payable - 1000 })).status, 200);
+      assert.equal((await sepay({ id, content: code, transferAmount: bill.payable - 1000 })).status, 200);
       assert.equal((await appointmentOf(bill.id)).paymentStatus, 'pending');
       assert.ok((await notifications()).some((item) => item.title === 'Giao dịch cần kiểm tra' && item.body.includes(`SePay ${id}:`)));
     });
 
     it('marks the bill paid on a matching transfer, exactly once', async () => {
       const bill = await billed();
-      await pay(bill.id, 'qr');
-      const transfer = { id: ++sepayId, content: `DACN${bill.id} chuyen tien`, transferAmount: bill.payable };
+      const code = (await pay(bill.id, 'qr')).body.qr.content;
+      const transfer = { id: ++sepayId, content: `${code} chuyen tien`, transferAmount: bill.payable };
       assert.equal((await sepay(transfer)).status, 200);
       assert.equal((await sepay(transfer)).status, 200, 'SePay retries must be accepted');
       const paid = await appointmentOf(bill.id);
@@ -102,7 +102,8 @@ describe('payments', () => {
     it('does not settle a cash payment from a bank transfer', async () => {
       const bill = await billed();
       await pay(bill.id, 'cash');
-      await sepay({ id: ++sepayId, content: `DACN${bill.id}`, transferAmount: bill.payable });
+      const code = await assignPaymentCode(bill.id);
+      await sepay({ id: ++sepayId, content: code, transferAmount: bill.payable });
       assert.equal((await appointmentOf(bill.id)).paymentStatus, 'pending');
     });
   });

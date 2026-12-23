@@ -34,3 +34,15 @@ export async function insertBhytCard({ cccd, birthDate, level = 4, validFrom = '
   );
   return cardNumber;
 }
+
+/** Gives a bill a free TT code without issuing a QR, so a cash bill can be targeted by a transfer. */
+export async function assignPaymentCode(appointmentId) {
+  const { rows } = await (await db()).query(
+    `UPDATE "appointment" SET "paymentCode" = (
+       SELECT code FROM (SELECT 'TT' || lpad(n::text, 4, '0') AS code FROM generate_series(0, 9999) AS n) AS candidates
+       WHERE NOT EXISTS (SELECT 1 FROM "appointment" WHERE "paymentCode" = candidates.code) LIMIT 1
+     ) WHERE "id" = $1 RETURNING "paymentCode"`,
+    [appointmentId],
+  );
+  return rows[0].paymentCode;
+}
