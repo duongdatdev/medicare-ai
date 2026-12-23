@@ -134,7 +134,7 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
                   );
 
                   return Card(
-                    color: unread ? AppColors.primarySoft : AppColors.surface,
+                    color: unread ? AppColors.of(context).primarySoft : AppColors.of(context).surface,
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: Row(
@@ -144,8 +144,8 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
                               color: unread
-                                  ? Colors.white
-                                  : AppColors.surfaceSubtle,
+                                  ? AppColors.of(context).surface
+                                  : AppColors.of(context).surfaceSubtle,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Icon(
@@ -153,8 +153,8 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
                                   ? Icons.notifications_active
                                   : Icons.notifications_none,
                               color: unread
-                                  ? AppColors.primaryDark
-                                  : AppColors.textSecondary,
+                                  ? AppColors.of(context).primaryDark
+                                  : AppColors.of(context).textSecondary,
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -186,8 +186,8 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
                                   const SizedBox(height: 4),
                                   Text(
                                     bodyText,
-                                    style: const TextStyle(
-                                      color: AppColors.textSecondary,
+                                    style: TextStyle(
+                                      color: AppColors.of(context).textSecondary,
                                     ),
                                   ),
                                 ],
@@ -195,8 +195,8 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
                                   const SizedBox(height: 6),
                                   Text(
                                     timeText,
-                                    style: const TextStyle(
-                                      color: AppColors.textMuted,
+                                    style: TextStyle(
+                                      color: AppColors.of(context).textMuted,
                                       fontSize: 12,
                                     ),
                                   ),

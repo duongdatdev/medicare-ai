@@ -379,23 +379,23 @@ class _RegisterPatientScreenState extends State<RegisterPatientScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.primarySoft,
+        color: AppColors.of(context).primarySoft,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
+        border: Border.all(color: AppColors.of(context).primary.withValues(alpha: 0.25)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.verified_outlined, color: AppColors.primaryDark),
+              Icon(Icons.verified_outlined, color: AppColors.of(context).primaryDark),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   'Tìm thấy thẻ ${data['cardNumber'] ?? ''}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: AppColors.primaryDark,
+                    color: AppColors.of(context).primaryDark,
                   ),
                 ),
               ),
@@ -408,7 +408,7 @@ class _RegisterPatientScreenState extends State<RegisterPatientScreen> {
           const SizedBox(height: 6),
           Text(
             'Mức hưởng: $ratePct% · Hạn thẻ: ${data['validTo'] ?? '—'}',
-            style: const TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(color: AppColors.of(context).textSecondary),
           ),
         ],
       ),

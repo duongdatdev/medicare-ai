@@ -37,10 +37,7 @@ abstract final class LesionCameraPalette {
 /// Renders the circular framing overlay: solid outer circle, concentric dashed
 /// white center marker, empty interior, and state-specific arrows or badge.
 class CircularGuidePainter extends CustomPainter {
-  const CircularGuidePainter({
-    required this.guidance,
-    required this.geometry,
-  });
+  const CircularGuidePainter({required this.guidance, required this.geometry});
 
   final LesionCaptureGuidance guidance;
   final LesionGuideGeometry geometry;
@@ -188,12 +185,14 @@ class CircularGuidePainter extends CustomPainter {
       final dir = Offset(math.cos(angle), math.sin(angle));
       final start = center + dir * startDist;
       final tip = center + dir * endDist;
-      final wing1 = tip -
+      final wing1 =
+          tip -
           Offset(
             math.cos(angle - headSpread) * headLen,
             math.sin(angle - headSpread) * headLen,
           );
-      final wing2 = tip -
+      final wing2 =
+          tip -
           Offset(
             math.cos(angle + headSpread) * headLen,
             math.sin(angle + headSpread) * headLen,
@@ -610,12 +609,7 @@ class LesionCameraBottomPanel extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            includeTopCorners ? 26 : 14,
-            20,
-            24,
-          ),
+          padding: EdgeInsets.fromLTRB(20, includeTopCorners ? 26 : 14, 20, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -688,8 +682,9 @@ class LesionCameraBottomPanel extends StatelessWidget {
                         key: const Key('lesion_camera_shutter_btn'),
                         busy: capturing,
                         enabled: captureEnabled && !capturing,
-                        onPressed:
-                            (captureEnabled && !capturing) ? onCapture : null,
+                        onPressed: (captureEnabled && !capturing)
+                            ? onCapture
+                            : null,
                       ),
                     ),
                   ),
@@ -728,8 +723,9 @@ class _PanelActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
-    final fgColor =
-        enabled ? Colors.white : Colors.white.withValues(alpha: 0.45);
+    final fgColor = enabled
+        ? Colors.white
+        : Colors.white.withValues(alpha: 0.45);
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -848,6 +844,7 @@ class LesionCaptureHelpSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
@@ -861,16 +858,16 @@ class LesionCaptureHelpSheet extends StatelessWidget {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: AppColors.borderStrong,
+                  color: colors.borderStrong,
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),
             ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'Hướng dẫn chụp vùng da',
               style: TextStyle(
-                color: AppColors.textPrimary,
+                color: colors.textPrimary,
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
               ),
@@ -897,13 +894,13 @@ class LesionCaptureHelpSheet extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(_tips[i].$1, size: 19, color: AppColors.primary),
+                  Icon(_tips[i].$1, size: 19, color: colors.primary),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       _tips[i].$2,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: colors.textPrimary,
                         fontSize: 13.5,
                         height: 1.35,
                       ),
@@ -915,7 +912,7 @@ class LesionCaptureHelpSheet extends StatelessWidget {
             const SizedBox(height: 20),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
+                backgroundColor: colors.primary,
                 minimumSize: const Size(double.infinity, 48),
               ),
               onPressed: () => Navigator.pop(context),
@@ -945,11 +942,7 @@ class _HelpExampleCard extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          LesionGuidanceIllustration(
-            guidance: guidance,
-            width: 68,
-            height: 48,
-          ),
+          LesionGuidanceIllustration(guidance: guidance, width: 68, height: 48),
           const SizedBox(height: 8),
           Text(
             descriptor.title,

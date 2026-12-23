@@ -211,10 +211,10 @@ class _DoctorAccountScreenState extends State<DoctorAccountScreen> {
           Card(
             child: Column(
               children: [
-                const ListTile(
+                ListTile(
                   leading: Icon(
                     Icons.medical_information_outlined,
-                    color: AppColors.primary,
+                    color: AppColors.of(context).primary,
                   ),
                   title: Text('Quy trình khám bệnh'),
                   subtitle: Text(
@@ -223,14 +223,14 @@ class _DoctorAccountScreenState extends State<DoctorAccountScreen> {
                 ),
                 const Divider(),
                 ListTile(
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.logout,
-                    color: AppColors.dangerFg,
+                    color: AppColors.of(context).dangerFg,
                   ),
-                  title: const Text(
+                  title: Text(
                     'Đăng xuất',
                     style: TextStyle(
-                      color: AppColors.dangerFg,
+                      color: AppColors.of(context).dangerFg,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

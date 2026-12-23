@@ -70,7 +70,7 @@ class _AdminNewsScreenState extends State<AdminNewsScreen> {
             child: const Text('Hủy'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.dangerFg),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.of(context).dangerFg),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Xóa'),
           ),
@@ -142,19 +142,19 @@ class _AdminNewsScreenState extends State<AdminNewsScreen> {
                           child: Container(
                             width: 76,
                             height: 60,
-                            color: AppColors.primarySoft,
+                            color: AppColors.of(context).primarySoft,
                             child: imageUrl != null
                                 ? Image.network(
                                     imageUrl,
                                     fit: BoxFit.cover,
-                                    errorBuilder: (_, _, _) => const Icon(
+                                    errorBuilder: (_, _, _) => Icon(
                                       Icons.article_outlined,
-                                      color: AppColors.primaryDark,
+                                      color: AppColors.of(context).primaryDark,
                                     ),
                                   )
-                                : const Icon(
+                                : Icon(
                                     Icons.article_outlined,
-                                    color: AppColors.primaryDark,
+                                    color: AppColors.of(context).primaryDark,
                                   ),
                           ),
                         ),
@@ -176,8 +176,8 @@ class _AdminNewsScreenState extends State<AdminNewsScreen> {
                                 '${item['url']}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: AppColors.textSecondary,
+                                style: TextStyle(
+                                  color: AppColors.of(context).textSecondary,
                                   fontSize: 12.5,
                                 ),
                               ),
@@ -186,7 +186,7 @@ class _AdminNewsScreenState extends State<AdminNewsScreen> {
                         ),
                         IconButton(
                           tooltip: 'Xóa tin',
-                          color: AppColors.dangerFg,
+                          color: AppColors.of(context).dangerFg,
                           icon: const Icon(Icons.delete_outline),
                           onPressed: () => _delete(
                             (item['id'] as num).toInt(),

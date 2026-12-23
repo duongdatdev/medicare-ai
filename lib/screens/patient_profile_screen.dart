@@ -148,8 +148,8 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
                                 const SizedBox(height: 4),
                                 Text(
                                   _email ?? 'Chưa có email',
-                                  style: const TextStyle(
-                                    color: AppColors.textSecondary,
+                                  style: TextStyle(
+                                    color: AppColors.of(context).textSecondary,
                                   ),
                                 ),
                               ],
@@ -312,9 +312,9 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.health_and_safety_outlined,
-                  color: AppColors.primary,
+                  color: AppColors.of(context).primary,
                 ),
                 const SizedBox(width: 8),
                 const Expanded(

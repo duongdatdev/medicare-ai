@@ -291,13 +291,13 @@ class _AdminOverviewState extends State<AdminOverview> {
     leading: Container(
       padding: const EdgeInsets.all(9),
       decoration: BoxDecoration(
-        color: AppColors.primarySoft,
+        color: AppColors.of(context).primarySoft,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: const Icon(
+      child: Icon(
         Icons.payments_outlined,
         size: 18,
-        color: AppColors.primaryDark,
+        color: AppColors.of(context).primaryDark,
       ),
     ),
     title: Text(
@@ -309,9 +309,9 @@ class _AdminOverviewState extends State<AdminOverview> {
     ),
     trailing: Text(
       formatVnd(row['salary']),
-      style: const TextStyle(
+      style: TextStyle(
         fontWeight: FontWeight.w800,
-        color: AppColors.primaryDark,
+        color: AppColors.of(context).primaryDark,
         fontSize: 15,
       ),
     ),
@@ -322,7 +322,7 @@ class _AdminOverviewState extends State<AdminOverview> {
     final endDt = DateTime.tryParse('${row['endTime'] ?? ''}');
     final endLabel = endDt != null ? formatTimeOnly(endDt) : '';
     return ListTile(
-      leading: const Icon(Icons.schedule_outlined, color: AppColors.primary),
+      leading: Icon(Icons.schedule_outlined, color: AppColors.of(context).primary),
       title: Text(
         '${doctor?['name'] ?? 'Bác sĩ'} · ${row['type'] ?? 'Ca trực'}',
         style: const TextStyle(fontWeight: FontWeight.w600),
@@ -355,10 +355,10 @@ class _QuickAdminTile extends StatelessWidget {
       leading: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: AppColors.primarySoft,
+          color: AppColors.of(context).primarySoft,
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Icon(icon, color: AppColors.primaryDark),
+        child: Icon(icon, color: AppColors.of(context).primaryDark),
       ),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: Text(subtitle, style: const TextStyle(fontSize: 12.5)),

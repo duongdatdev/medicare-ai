@@ -214,8 +214,8 @@ class _AiReportScreenState extends State<AiReportScreen> {
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
                                 color: (_imageAnalysis?.isReady ?? true)
-                                    ? AppColors.successFg
-                                    : AppColors.warningFg,
+                                    ? AppColors.of(context).successFg
+                                    : AppColors.of(context).warningFg,
                                 width: 2.5,
                               ),
                             ),
@@ -251,23 +251,23 @@ class _AiReportScreenState extends State<AiReportScreen> {
                       width: double.infinity,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: AppColors.surfaceSubtle,
+                        color: AppColors.of(context).surfaceSubtle,
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppColors.borderStrong),
+                        border: Border.all(color: AppColors.of(context).borderStrong),
                       ),
-                      child: const Column(
+                      child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
                             Icons.add_photo_alternate_outlined,
                             size: 32,
-                            color: AppColors.primary,
+                            color: AppColors.of(context).primary,
                           ),
                           SizedBox(height: 6),
                           Text(
                             'Chưa chọn ảnh',
                             style: TextStyle(
-                              color: AppColors.textSecondary,
+                              color: AppColors.of(context).textSecondary,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -348,17 +348,17 @@ class _AiReportScreenState extends State<AiReportScreen> {
           if (_pdf != null) ...[
             const SizedBox(height: 14),
             Card(
-              color: AppColors.primarySoft,
+              color: AppColors.of(context).primarySoft,
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Row(
+                    Row(
                       children: [
                         Icon(
                           Icons.picture_as_pdf,
-                          color: AppColors.primaryDark,
+                          color: AppColors.of(context).primaryDark,
                           size: 28,
                         ),
                         SizedBox(width: 12),
@@ -370,14 +370,14 @@ class _AiReportScreenState extends State<AiReportScreen> {
                                 'Báo cáo PDF đã sẵn sàng',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.primaryDark,
+                                  color: AppColors.of(context).primaryDark,
                                 ),
                               ),
                               Text(
                                 'Bạn có thể mở xem, lưu hoặc in báo cáo này.',
                                 style: TextStyle(
                                   fontSize: 12.5,
-                                  color: AppColors.textSecondary,
+                                  color: AppColors.of(context).textSecondary,
                                 ),
                               ),
                             ],
@@ -428,8 +428,8 @@ class _AiReportScreenState extends State<AiReportScreen> {
                         children: [
                           CircleAvatar(
                             radius: 14,
-                            backgroundColor: AppColors.primarySoft,
-                            foregroundColor: AppColors.primaryDark,
+                            backgroundColor: AppColors.of(context).primarySoft,
+                            foregroundColor: AppColors.of(context).primaryDark,
                             child: Text(
                               '${i + 1}',
                               style: const TextStyle(
@@ -465,8 +465,8 @@ class _AiReportScreenState extends State<AiReportScreen> {
                                 .toDouble()
                                 .clamp(0.0, 1.0),
                             minHeight: 6,
-                            backgroundColor: AppColors.neutralBg,
-                            color: AppColors.primary,
+                            backgroundColor: AppColors.of(context).neutralBg,
+                            color: AppColors.of(context).primary,
                           ),
                         ),
                       ],
@@ -474,8 +474,8 @@ class _AiReportScreenState extends State<AiReportScreen> {
                         const SizedBox(height: 8),
                         Text(
                           '${results[i]['reason']}',
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
+                          style: TextStyle(
+                            color: AppColors.of(context).textSecondary,
                             fontSize: 13.5,
                           ),
                         ),

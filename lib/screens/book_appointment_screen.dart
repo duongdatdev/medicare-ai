@@ -161,7 +161,7 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
                             Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: AppColors.surfaceSubtle,
+                                color: AppColors.of(context).surfaceSubtle,
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Row(
@@ -189,9 +189,9 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
                                             true)
                                           Text(
                                             'SĐT: ${doctor['phone']}',
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 12.5,
-                                              color: AppColors.textSecondary,
+                                              color: AppColors.of(context).textSecondary,
                                             ),
                                           ),
                                       ],
@@ -299,9 +299,9 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
       bottomNavigationBar: _loading && _doctors.isEmpty
           ? null
           : Container(
-              decoration: const BoxDecoration(
-                color: AppColors.surface,
-                border: Border(top: BorderSide(color: AppColors.border)),
+              decoration: BoxDecoration(
+                color: AppColors.of(context).surface,
+                border: Border(top: BorderSide(color: AppColors.of(context).border)),
               ),
               child: SafeArea(
                 child: Padding(

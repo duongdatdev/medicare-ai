@@ -270,9 +270,9 @@ class _NewsCard extends StatelessWidget {
                   ? Image.network(
                       imageUrl,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => _imagePlaceholder(),
+                      errorBuilder: (_, _, _) => _imagePlaceholder(context),
                     )
-                  : _imagePlaceholder(),
+                  : _imagePlaceholder(context),
             ),
             Padding(
               padding: const EdgeInsets.all(14),
@@ -291,25 +291,25 @@ class _NewsCard extends StatelessWidget {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.schedule_outlined,
                         size: 14,
-                        color: AppColors.textMuted,
+                        color: AppColors.of(context).textMuted,
                       ),
                       const SizedBox(width: 5),
                       Expanded(
                         child: Text(
                           createdAt.isEmpty ? 'Tin phòng khám' : createdAt,
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
+                          style: TextStyle(
+                            color: AppColors.of(context).textSecondary,
                             fontSize: 12.5,
                           ),
                         ),
                       ),
-                      const Icon(
+                      Icon(
                         Icons.open_in_new,
                         size: 16,
-                        color: AppColors.primary,
+                        color: AppColors.of(context).primary,
                       ),
                     ],
                   ),
@@ -322,19 +322,19 @@ class _NewsCard extends StatelessWidget {
     );
   }
 
-  Widget _imagePlaceholder() => Container(
-    decoration: const BoxDecoration(
+  Widget _imagePlaceholder(BuildContext context) => Container(
+    decoration: BoxDecoration(
       gradient: LinearGradient(
-        colors: [AppColors.primarySoft, AppColors.secondarySoft],
+        colors: [AppColors.of(context).primarySoft, AppColors.of(context).secondarySoft],
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
       ),
     ),
-    child: const Center(
+    child: Center(
       child: Icon(
         Icons.article_outlined,
         size: 40,
-        color: AppColors.primaryDark,
+        color: AppColors.of(context).primaryDark,
       ),
     ),
   );

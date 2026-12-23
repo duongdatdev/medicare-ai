@@ -703,7 +703,7 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.of(context).surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -976,8 +976,8 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
                       children: [
                         CircleAvatar(
                           radius: 32,
-                          backgroundColor: AppColors.primarySoft,
-                          foregroundColor: AppColors.primary,
+                          backgroundColor: AppColors.of(context).primarySoft,
+                          foregroundColor: AppColors.of(context).primary,
                           child: Icon(
                             _permissionDenied
                                 ? Icons.lock_outline_rounded
@@ -991,20 +991,20 @@ class _LesionCameraScreenState extends State<LesionCameraScreen>
                               ? 'Cần quyền truy cập camera'
                               : 'Camera chưa sẵn sàng',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 19,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
+                            color: AppColors.of(context).textPrimary,
                           ),
                         ),
                         const SizedBox(height: 8),
                         Text(
                           _errorMessage!,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             height: 1.45,
-                            color: AppColors.textSecondary,
+                            color: AppColors.of(context).textSecondary,
                           ),
                         ),
                         const SizedBox(height: 20),

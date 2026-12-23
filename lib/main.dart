@@ -15,13 +15,19 @@ import 'services/api.dart';
 import 'services/session.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
+import 'theme/theme_mode_controller.dart';
 import 'utils/formatters.dart';
 import 'widgets/clinic_widgets.dart';
 
 void main() {
   runApp(
-    ChangeNotifierProvider(
-      create: (_) => Session()..restore(),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => Session()..restore()),
+        ChangeNotifierProvider(
+          create: (_) => ClinicThemeController()..restore(),
+        ),
+      ],
       child: const DacnApp(),
     ),
   );
@@ -31,12 +37,27 @@ class DacnApp extends StatelessWidget {
   const DacnApp({super.key});
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Clinic - Đặt lịch khám',
-    debugShowCheckedModeBanner: false,
-    theme: AppTheme.light(),
-    home: const AuthGate(),
-  );
+  Widget build(BuildContext context) {
+    final mode =
+        context.watch<ClinicThemeController?>()?.mode ?? ThemeMode.system;
+    return MaterialApp(
+      title: 'Clinic - Đặt lịch khám',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: mode,
+      themeAnimationDuration:
+          WidgetsBinding
+              .instance
+              .platformDispatcher
+              .accessibilityFeatures
+              .disableAnimations
+          ? Duration.zero
+          : const Duration(milliseconds: 240),
+      themeAnimationCurve: Curves.easeInOutCubic,
+      home: const AuthGate(),
+    );
+  }
 }
 
 class AuthGate extends StatelessWidget {
@@ -245,18 +266,24 @@ class _SignInScreenState extends State<SignInScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              'Đặt lịch khám',
-              style: Theme.of(
-                context,
-              ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Text(
+                    'Đặt lịch khám',
+                    style: Theme.of(context).textTheme.headlineSmall
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                const _LoginAppearanceMenu(),
+              ],
             ),
             const SizedBox(height: 4),
             Text(
               'Đăng nhập bằng tài khoản của bạn để tiếp tục',
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: AppColors.of(context).textSecondary),
             ),
             const SizedBox(height: 22),
             TextFormField(
@@ -341,6 +368,60 @@ class _SignInScreenState extends State<SignInScreen> {
       ),
     ),
   );
+}
+
+class _LoginAppearanceMenu extends StatefulWidget {
+  const _LoginAppearanceMenu();
+
+  @override
+  State<_LoginAppearanceMenu> createState() => _LoginAppearanceMenuState();
+}
+
+class _LoginAppearanceMenuState extends State<_LoginAppearanceMenu> {
+  final MenuController _menuController = MenuController();
+
+  @override
+  void dispose() {
+    _menuController.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mode =
+        context.watch<ClinicThemeController?>()?.mode ?? ThemeMode.system;
+    final icon = switch (mode) {
+      ThemeMode.light => Icons.light_mode_outlined,
+      ThemeMode.dark => Icons.dark_mode_outlined,
+      ThemeMode.system => Icons.brightness_auto_outlined,
+    };
+    final tooltip = 'Giao diện: ${themeModeLabel(mode)}';
+    final colors = Theme.of(context).colorScheme;
+    return MenuAnchor(
+      controller: _menuController,
+      alignmentOffset: const Offset(-88, 0),
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(colors.surfaceContainerHigh),
+        elevation: const WidgetStatePropertyAll(3),
+        padding: const WidgetStatePropertyAll(EdgeInsets.all(8)),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        ),
+      ),
+      menuChildren: [
+        ThemeModeSelector(compact: true, onSelected: _menuController.close),
+      ],
+      builder: (context, controller, child) => IconButton(
+        constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+        padding: EdgeInsets.zero,
+        color: colors.onSurfaceVariant,
+        tooltip: tooltip,
+        onPressed: () =>
+            controller.isOpen ? controller.close() : controller.open(),
+        icon: Icon(icon, size: 19),
+      ),
+    );
+  }
 }
 
 class _BrandFeature extends StatelessWidget {
@@ -453,15 +534,16 @@ class _RoleHomeState extends State<RoleHome> {
   @override
   Widget build(BuildContext context) {
     final session = maybeSession(context);
-    final isWide = MediaQuery.sizeOf(context).width >= 840;
-    final extendedRail = MediaQuery.sizeOf(context).width >= 1120;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isWide = screenWidth >= 840;
+    final extendedRail = screenWidth >= 1120;
     final maxWidth = widget.role == 'admin' ? 1040.0 : 820.0;
 
     return Scaffold(
       appBar: AppBar(
         title: Row(
           children: [
-            if (!isWide) ...[
+            if (!isWide && screenWidth >= 360) ...[
               ClipRRect(
                 borderRadius: BorderRadius.circular(10),
                 child: Image.asset(
@@ -477,10 +559,12 @@ class _RoleHomeState extends State<RoleHome> {
           ],
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: StatusBadge(label: _roleName, tone: BadgeTone.primary),
-          ),
+          const ThemeModeSelector(compact: true),
+          if (screenWidth >= 480)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: StatusBadge(label: _roleName, tone: BadgeTone.primary),
+            ),
           IconButton(
             tooltip: 'Đăng xuất',
             onPressed: session == null ? null : () => session.logout(),
@@ -518,15 +602,16 @@ class _RoleHomeState extends State<RoleHome> {
                                         : 'Clinic',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 14,
                                     ),
                                   ),
                                   Text(
                                     _roleName,
-                                    style: const TextStyle(
-                                      color: AppColors.textSecondary,
+                                    style: TextStyle(
+                                      color: AppColors.of(context)
+                                          .textSecondary,
                                       fontSize: 12,
                                     ),
                                   ),
@@ -556,7 +641,7 @@ class _RoleHomeState extends State<RoleHome> {
           Expanded(
             child: ResponsiveCenter(
               maxWidth: maxWidth,
-              child: _buildBody(),
+              child: _animatedBody(context),
             ),
           ),
         ],
@@ -564,8 +649,10 @@ class _RoleHomeState extends State<RoleHome> {
       bottomNavigationBar: isWide
           ? null
           : Container(
-              decoration: const BoxDecoration(
-                border: Border(top: BorderSide(color: AppColors.border)),
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: AppColors.of(context).border),
+                ),
               ),
               child: NavigationBar(
                 selectedIndex: _tab,
@@ -587,6 +674,49 @@ class _RoleHomeState extends State<RoleHome> {
               label: const Text('Đặt lịch'),
             )
           : null,
+    );
+  }
+
+  Widget _animatedBody(BuildContext context) {
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final duration = reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 190);
+    return AnimatedSwitcher(
+      duration: duration,
+      reverseDuration: duration,
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      layoutBuilder: (currentChild, previousChildren) => Stack(
+        alignment: Alignment.topCenter,
+        children: [
+          for (final child in previousChildren)
+            IgnorePointer(key: child.key, ignoring: true, child: child),
+          if (currentChild != null)
+            IgnorePointer(
+              key: currentChild.key,
+              ignoring: false,
+              child: currentChild,
+            ),
+        ],
+      ),
+      transitionBuilder: (child, animation) {
+        if (reduceMotion) return child;
+        return FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0.025, 0),
+              end: Offset.zero,
+            ).animate(animation),
+            child: child,
+          ),
+        );
+      },
+      child: KeyedSubtree(
+        key: ValueKey('${widget.role}-$_tab'),
+        child: _buildBody(),
+      ),
     );
   }
 

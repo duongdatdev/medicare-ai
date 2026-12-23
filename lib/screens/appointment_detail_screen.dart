@@ -217,8 +217,8 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
                                 ),
                                 Text(
                                   widget.doctor ? 'Bệnh nhân' : 'Bác sĩ khám',
-                                  style: const TextStyle(
-                                    color: AppColors.textSecondary,
+                                  style: TextStyle(
+                                    color: AppColors.of(context).textSecondary,
                                     fontSize: 13,
                                   ),
                                 ),
@@ -315,14 +315,14 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
                           KeyValueRow(
                             label: 'BHYT chi trả',
                             value: '-${formatVnd(detail['insuranceCovered'])}',
-                            valueColor: AppColors.successFg,
+                            valueColor: AppColors.of(context).successFg,
                           ),
                         if (detail['payable'] != null)
                           KeyValueRow(
                             label: 'Cần thanh toán',
                             value: formatVnd(detail['payable']),
                             bold: true,
-                            valueColor: AppColors.primaryDark,
+                            valueColor: AppColors.of(context).primaryDark,
                           ),
                         if (!widget.doctor && status == 2) ...[
                           const SizedBox(height: 12),

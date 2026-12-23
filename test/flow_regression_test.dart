@@ -478,6 +478,33 @@ void main() {
     );
   });
 
+  testWidgets('patient news card profile action stays interactive', (
+    tester,
+  ) async {
+    final adapter = _StubAdapter((request) {
+      if (request.path == '/news?limit=20') return _json([]);
+      if (request.path == '/patient/me') {
+        return _json({'name': 'Lan Nguyen'});
+      }
+      return _json([]);
+    });
+    _useAdapter(adapter);
+
+    await tester.pumpWidget(const MaterialApp(home: RoleHome(role: 'patient')));
+    await tester.pumpAndSettle();
+    final profileAction = find.text('Thẻ BHYT');
+    expect(profileAction, findsOneWidget);
+    await tester.tap(profileAction);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hồ sơ bệnh nhân'), findsOneWidget);
+    await tester.tap(find.byType(NavigationDestination).first);
+    await tester.pumpAndSettle();
+    await tester.tap(profileAction);
+    await tester.pumpAndSettle();
+    expect(find.text('Hồ sơ bệnh nhân'), findsOneWidget);
+  });
+
   testWidgets('doctor completes an appointment with selected disease IDs', (
     tester,
   ) async {

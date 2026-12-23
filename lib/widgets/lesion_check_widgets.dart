@@ -26,10 +26,7 @@ class LesionImageResult {
 
 /// Four concise dermatology-AI photo instructions shown in camera and report UIs.
 class LesionGuideTipsCard extends StatelessWidget {
-  const LesionGuideTipsCard({
-    this.compact = false,
-    super.key,
-  });
+  const LesionGuideTipsCard({this.compact = false, super.key});
 
   final bool compact;
 
@@ -54,12 +51,13 @@ class LesionGuideTipsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     return Container(
       padding: EdgeInsets.all(compact ? 10 : 16),
       decoration: BoxDecoration(
-        color: AppColors.primarySoft,
+        color: colors.primarySoft,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.16)),
+        border: Border.all(color: colors.primary.withValues(alpha: 0.16)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -67,17 +65,17 @@ class LesionGuideTipsCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.tips_and_updates_outlined,
                 size: 20,
-                color: AppColors.primary,
+                color: colors.primary,
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   'Hướng dẫn chụp ảnh chuẩn',
                   style: TextStyle(
-                    color: AppColors.primaryDark,
+                    color: colors.primaryDark,
                     fontWeight: FontWeight.w700,
                     fontSize: compact ? 13 : 15,
                   ),
@@ -94,14 +92,14 @@ class LesionGuideTipsCard extends StatelessWidget {
                 Icon(
                   _tips[i].$1,
                   size: compact ? 15 : 18,
-                  color: AppColors.primary,
+                  color: colors.primary,
                 ),
                 const SizedBox(width: 7),
                 Expanded(
                   child: Text(
                     _tips[i].$2,
                     style: TextStyle(
-                      color: AppColors.textSecondary,
+                      color: colors.textSecondary,
                       fontSize: compact ? 11.8 : 13.5,
                       height: 1.35,
                     ),
@@ -131,6 +129,7 @@ class LesionCheckBadges extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final current = analysis;
     if (current == null) {
       return _PillContainer(
@@ -144,14 +143,14 @@ class LesionCheckBadges extends StatelessWidget {
               height: 14,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: darkSurface ? Colors.white : AppColors.primary,
+                color: darkSurface ? Colors.white : colors.primary,
               ),
             ),
             const SizedBox(width: 8),
             Text(
               'Đang kiểm tra khung hình…',
               style: TextStyle(
-                color: darkSurface ? Colors.white : AppColors.textSecondary,
+                color: darkSurface ? Colors.white : colors.textSecondary,
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
               ),
@@ -161,19 +160,17 @@ class LesionCheckBadges extends StatelessWidget {
       );
     }
 
-    final statusColor = current.isReady
-        ? AppColors.successFg
-        : AppColors.warningFg;
+    final statusColor = current.isReady ? colors.successFg : colors.warningFg;
     final bgColor = darkSurface
         ? Colors.black.withValues(alpha: 0.68)
-        : (current.isReady ? AppColors.successBg : AppColors.warningBg);
+        : (current.isReady ? colors.successBg : colors.warningBg);
     final borderColor = darkSurface
         ? statusColor.withValues(alpha: 0.75)
         : statusColor.withValues(alpha: 0.35);
-    final textColor = darkSurface ? Colors.white : AppColors.textPrimary;
+    final textColor = darkSurface ? Colors.white : colors.textPrimary;
     final subColor = darkSurface
         ? Colors.white.withValues(alpha: 0.86)
-        : AppColors.textSecondary;
+        : colors.textSecondary;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -258,17 +255,20 @@ class _PillContainer extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-    decoration: BoxDecoration(
-      color: darkSurface
-          ? Colors.black.withValues(alpha: 0.62)
-          : AppColors.surfaceSubtle,
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: borderColor),
-    ),
-    child: child,
-  );
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: darkSurface
+            ? Colors.black.withValues(alpha: 0.62)
+            : colors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor),
+      ),
+      child: child,
+    );
+  }
 }
 
 class _MetricChip extends StatelessWidget {
@@ -286,7 +286,8 @@ class _MetricChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tone = ok ? AppColors.successFg : AppColors.warningFg;
+    final colors = AppColors.of(context);
+    final tone = ok ? colors.successFg : colors.warningFg;
     final bg = darkSurface
         ? tone.withValues(alpha: 0.22)
         : (ok ? Colors.white : Colors.white.withValues(alpha: 0.9));

@@ -71,8 +71,8 @@ Future<List<int>?> showCompleteAppointmentDialog(BuildContext context) async {
                             ),
                             subtitle: Text(
                               '${formatVnd(item['price'] ?? 0)} · ${item['bhytCovered'] == true ? 'BHYT' : 'Tự chi trả'}',
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
+                              style: TextStyle(
+                                color: AppColors.of(context).textSecondary,
                               ),
                             ),
                             onChanged: (checked) => setState(() {
@@ -95,16 +95,16 @@ Future<List<int>?> showCompleteAppointmentDialog(BuildContext context) async {
                       Expanded(
                         child: Text(
                           'Đã chọn ${selected.length} dịch vụ',
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
+                          style: TextStyle(
+                            color: AppColors.of(context).textSecondary,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
                       ),
                       Text(
                         formatVnd(subtotal),
-                        style: const TextStyle(
-                          color: AppColors.primaryDark,
+                        style: TextStyle(
+                          color: AppColors.of(context).primaryDark,
                           fontWeight: FontWeight.w800,
                           fontSize: 16,
                         ),
