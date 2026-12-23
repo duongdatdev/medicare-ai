@@ -16,7 +16,7 @@ export class BhytService {
       cardNumber: maskCardNumber(card.cardNumber),
       rate: rateFromCard(card.cardNumber),
       validTo: card.validTo,
-      status: card.validTo < new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }) ? 'expired' : 'valid',
+      status: BhytService.status(card),
     };
   }
 
@@ -24,10 +24,13 @@ export class BhytService {
     return this.registry.findOneBy({ cccd, birthDate });
   }
 
+  static status(card: Pick<BhytRegistry, 'validFrom' | 'validTo'>) {
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+    return today < card.validFrom ? 'not_yet_valid' : today > card.validTo ? 'expired' : 'valid';
+  }
+
   static describe(card: BhytRegistry | null) {
     if (!card) return null;
-    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
-    const status = today < card.validFrom ? 'not_yet_valid' : today > card.validTo ? 'expired' : 'valid';
-    return { cardNumber: card.cardNumber, validFrom: card.validFrom, validTo: card.validTo, rate: rateFromCard(card.cardNumber), status };
+    return { cardNumber: card.cardNumber, validFrom: card.validFrom, validTo: card.validTo, rate: rateFromCard(card.cardNumber), status: BhytService.status(card) };
   }
 }
