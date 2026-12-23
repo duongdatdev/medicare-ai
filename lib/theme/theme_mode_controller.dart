@@ -42,8 +42,9 @@ String themeModeLabel(ThemeMode mode) => switch (mode) {
 
 /// Vietnamese accessible appearance picker. Compact form fits app bars.
 class ThemeModeSelector extends StatelessWidget {
-  const ThemeModeSelector({super.key, this.compact = false});
+  const ThemeModeSelector({super.key, this.compact = false, this.onSelected});
   final bool compact;
+  final VoidCallback? onSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -58,6 +59,7 @@ class ThemeModeSelector extends StatelessWidget {
     final selected = modes.indexOf(mode);
     final width = compact ? 120.0 : 220.0;
     final height = compact ? 36.0 : 40.0;
+    final touchHeight = compact ? 48.0 : height;
     final motion = MediaQuery.maybeOf(context)?.disableAnimations == true;
     return Semantics(
       label: 'Giao diện',
@@ -67,120 +69,84 @@ class ThemeModeSelector extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(
-              height: compact ? 48 : height,
+              height: touchHeight,
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final segment = constraints.maxWidth / 3;
-                  final trackHeight = height;
-                  final track = Center(
-                    child: SizedBox(
-                      height: trackHeight,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(
-                            color: Theme.of(context).colorScheme.outlineVariant,
+                  final trackTop = (touchHeight - height) / 2;
+                  return Stack(
+                    children: [
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: trackTop,
+                        height: height,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .outlineVariant,
+                            ),
                           ),
                         ),
-                        child: Stack(
-                          children: [
-                            AnimatedPositioned(
-                              duration: motion
-                                  ? Duration.zero
-                                  : const Duration(milliseconds: 240),
-                              curve: Curves.easeOutCubic,
-                              left: selected * segment + 3,
-                              top: 3,
-                              bottom: 3,
-                              width: segment - 6,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.primary,
-                                  borderRadius: BorderRadius.circular(20),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .primary
-                                          .withValues(alpha: .22),
-                                      blurRadius: 7,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
-                                ),
+                      ),
+                      AnimatedPositioned(
+                        duration: motion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 240),
+                        curve: Curves.easeOutCubic,
+                        left: selected * segment + 3,
+                        top: trackTop + 3,
+                        height: height - 6,
+                        width: segment - 6,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.primary,
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Theme.of(context).colorScheme.primary
+                                    .withValues(alpha: .22),
+                                blurRadius: 7,
+                                offset: const Offset(0, 2),
                               ),
-                            ),
-                            Row(
-                              children: [
-                                for (var i = 0; i < modes.length; i++)
-                                  Expanded(
-                                    child: Tooltip(
-                                      excludeFromSemantics: true,
-                                      message: themeModeLabel(modes[i]),
-                                      child: Semantics(
-                                        button: true,
-                                        selected: i == selected,
-                                        label: themeModeLabel(modes[i]),
-                                        child: Material(
-                                          color: Colors.transparent,
-                                          child: InkWell(
-                                            borderRadius: BorderRadius.circular(
-                                              20,
-                                            ),
-                                            onTap: () =>
-                                                controller?.setMode(modes[i]),
-                                            child: Center(
-                                              child: AnimatedScale(
-                                                duration: motion
-                                                    ? Duration.zero
-                                                    : const Duration(
-                                                        milliseconds: 180,
-                                                      ),
-                                                scale: i == selected ? 1.12 : 1,
-                                                child: AnimatedSwitcher(
-                                                  duration: motion
-                                                      ? Duration.zero
-                                                      : const Duration(
-                                                          milliseconds: 180,
-                                                        ),
-                                                  child: Icon(
-                                                    icons[i],
-                                                    key: ValueKey(i),
-                                                    size: 19,
-                                                    color: i == selected
-                                                        ? Theme.of(context)
-                                                              .colorScheme
-                                                              .onPrimary
-                                                        : Theme.of(context)
-                                                              .colorScheme
-                                                              .onSurfaceVariant,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
+                      Row(
+                        children: [
+                          for (var i = 0; i < modes.length; i++)
+                            Expanded(
+                              child: _ThemeModeSegment(
+                                mode: modes[i],
+                                icon: icons[i],
+                                selected: i == selected,
+                                reducedMotion: motion,
+                                onTap: () {
+                                  controller?.setMode(modes[i]);
+                                  onSelected?.call();
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                   );
-                  return track;
                 },
               ),
             ),
             if (!compact) ...[
               const SizedBox(height: 4),
               AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
+                duration: motion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 180),
                 child: Text(
                   themeModeLabel(mode),
                   key: ValueKey(mode),
@@ -196,4 +162,56 @@ class ThemeModeSelector extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ThemeModeSegment extends StatelessWidget {
+  const _ThemeModeSegment({
+    required this.mode,
+    required this.icon,
+    required this.selected,
+    required this.reducedMotion,
+    required this.onTap,
+  });
+  final ThemeMode mode;
+  final IconData icon;
+  final bool selected;
+  final bool reducedMotion;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    excludeFromSemantics: true,
+    message: themeModeLabel(mode),
+    child: Semantics(
+      button: true,
+      selected: selected,
+      label: themeModeLabel(mode),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Center(
+            child: AnimatedScale(
+              duration: reducedMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+              scale: selected ? 1.12 : 1,
+              child: AnimatedContainer(
+                duration: reducedMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 180),
+                child: Icon(
+                  icon,
+                  size: 19,
+                  color: selected
+                      ? Theme.of(context).colorScheme.onPrimary
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
