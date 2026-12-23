@@ -1,9 +1,10 @@
-import { Column, Entity, ManyToOne, OneToMany, PrimaryGeneratedColumn, JoinColumn } from 'typeorm';
+import { Column, Entity, Index, ManyToOne, OneToMany, PrimaryGeneratedColumn, JoinColumn } from 'typeorm';
 import { Patient } from './patient.entity.js';
 import { AppointmentItem } from './appointment-item.entity.js';
 import { Doctor } from '../doctor/doctor.entity.js';
 
 @Entity('appointment')
+@Index('appointment_patient_request_unique', ['patientId', 'clientRequestId'], { unique: true, where: '"clientRequestId" IS NOT NULL' })
 export class Appointment {
   @PrimaryGeneratedColumn() id: number;
   @Column({ type: 'timestamp' }) apTime: Date;
@@ -18,6 +19,8 @@ export class Appointment {
   @Column() doctorName: string;
   @Column() patientId: number;
   @Column() doctorId: number;
+  @Column({ type: 'uuid', nullable: true }) clientRequestId: string | null;
+  @Column({ type: 'varchar', length: 64, nullable: true, select: false }) clientRequestHash?: string | null;
   @Column({ type: 'int', nullable: true }) examFee: number | null;
   @Column({ type: 'int', nullable: true }) total: number | null;
   @Column({ type: 'real', nullable: true }) insuranceRate: number | null;

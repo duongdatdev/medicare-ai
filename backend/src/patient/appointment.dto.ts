@@ -1,10 +1,11 @@
-import { IsDateString, IsInt, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsDateString, IsInt, IsOptional, IsString, IsUUID, MinLength } from 'class-validator';
 
 export class CreateAppointmentDto {
   @IsDateString() apTime: string;
   @IsString() address: string;
   @IsInt() doctorId: number;
   @IsOptional() @IsString() note?: string;
+  @IsOptional() @IsUUID() clientRequestId?: string;
 }
 
 export class CancelAppointmentDto {

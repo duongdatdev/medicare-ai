@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { before, describe, it } from 'node:test';
 import { request } from './client.mjs';
 import { adminToken, book, createDoctor, createPatient, openShift } from './fixtures.mjs';
@@ -107,6 +108,48 @@ describe('booking', () => {
       assert.equal(detail.rescheduled, false);
       assert.equal(new Date(detail.apTime).toISOString(), race.slots[0]);
     }
+  });
+
+  it('replays simultaneous offline requests once, scoped to the signed-in patient', async () => {
+    const offline = await openShift(doctor);
+    const clientRequestId = randomUUID();
+    const payload = { apTime: offline.slots[0], address: 'E2E clinic', doctorId: doctor.doctorId, note: 'offline', clientRequestId };
+    const send = (patient, body = payload) => request('/patient/create-appointment', {
+      method: 'POST', token: patient.accessToken, body,
+    });
+    const responses = await Promise.all(Array.from({ length: 4 }, () => send(alice)));
+    for (const response of responses) {
+      assert.equal(response.status, 201, JSON.stringify(response.body));
+      assert.equal(response.body.id, responses[0].body.id);
+      assert.equal(response.body.clientRequestId, clientRequestId);
+      assert.ok(!('clientRequestHash' in response.body), 'internal fingerprint must not be returned');
+    }
+    const id = responses[0].body.id;
+    const mismatched = await send(alice, { ...payload, apTime: offline.slots[1] });
+    assert.equal(mismatched.status, 409);
+    const otherPatient = await send(bob, { ...payload, apTime: offline.slots[1] });
+    assert.equal(otherPatient.status, 201);
+    assert.notEqual(otherPatient.body.id, id);
+    const cancelled = await request(`/patient/cancel-appointment/${id}`, { method: 'POST', token: alice.accessToken, body: { reason: 'E2E cancel' } });
+    assert.equal(cancelled.status, 201);
+    const replay = await send(alice);
+    assert.equal(replay.status, 201);
+    assert.equal(replay.body.id, id);
+    assert.equal(replay.body.cancelReason, 'E2E cancel');
+    const list = await request('/patient/list-appointment', { token: alice.accessToken });
+    assert.equal(list.body.filter((item) => item.clientRequestId === clientRequestId).length, 1);
+    assert.ok(list.body.every((item) => !('clientRequestHash' in item)));
+    assert.equal((await send(alice, { ...payload, clientRequestId: 'invalid' })).status, 400);
+  });
+
+  it('lets only one simultaneous offline booking win an occupied slot', async () => {
+    const offline = await openShift(doctor);
+    const send = (patient) => request('/patient/create-appointment', {
+      method: 'POST', token: patient.accessToken,
+      body: { apTime: offline.slots[0], address: 'E2E clinic', doctorId: doctor.doctorId, clientRequestId: randomUUID() },
+    });
+    const results = await Promise.all([send(alice), send(bob)]);
+    assert.deepEqual(results.map((r) => r.status).sort(), [201, 409], JSON.stringify(results));
   });
 
   it('keeps patients out of each other\'s appointments', async () => {

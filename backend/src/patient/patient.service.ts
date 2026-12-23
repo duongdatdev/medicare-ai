@@ -1,6 +1,7 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { createHash } from 'node:crypto';
 import { Patient } from './patient.entity.js';
 import { Appointment } from './appointment.entity.js';
 import { CreateAppointmentDto } from './appointment.dto.js';
@@ -32,14 +33,43 @@ export class PatientService {
   }
 
   async createAppointment(patientId: number, input: CreateAppointmentDto) {
-    const doctor = await this.appointments.manager.findOne(Doctor, {
+    const clientRequestId = input.clientRequestId?.toLowerCase();
+    if (!clientRequestId) return this.createNewAppointment(this.appointments, patientId, input);
+
+    // Keep the original request hash even when appointment fields are edited later.
+    const hash = createHash('sha256').update(JSON.stringify([
+      input.doctorId, new Date(input.apTime).toISOString(), input.address, input.note ?? null,
+    ])).digest('hex');
+
+    return this.appointments.manager.transaction(async (manager) => {
+      // Concurrent retries for this patient and key must pass one at a time.
+      await manager.query('SELECT pg_advisory_xact_lock($1::int, hashtext($2::text))', [patientId, clientRequestId]);
+      const appointments = manager.getRepository(Appointment);
+      const existing = await appointments.createQueryBuilder('appointment')
+        .addSelect('appointment.clientRequestHash')
+        .where('appointment.patientId = :patientId AND appointment.clientRequestId = :clientRequestId', { patientId, clientRequestId })
+        .getOne();
+      if (existing) {
+        if (existing.clientRequestHash !== hash) throw new ConflictException('clientRequestId already used for another request');
+        delete existing.clientRequestHash;
+        return existing;
+      }
+      return this.createNewAppointment(appointments, patientId, input, clientRequestId, hash);
+    });
+  }
+
+  private async createNewAppointment(
+    appointments: Repository<Appointment>, patientId: number, input: CreateAppointmentDto,
+    clientRequestId?: string, clientRequestHash?: string,
+  ) {
+    const doctor = await appointments.manager.findOne(Doctor, {
       where: { id: input.doctorId },
     });
     if (!doctor) throw new NotFoundException('Không tìm thấy bác sĩ');
-    if (!(await isOpenSlot(this.appointments.manager, input.doctorId, new Date(input.apTime)))) {
+    if (!(await isOpenSlot(appointments.manager, input.doctorId, new Date(input.apTime)))) {
       throw new ConflictException('Khung giờ không còn trống');
     }
-    const appointment = this.appointments.create({
+    const appointment = appointments.create({
       apTime: new Date(input.apTime),
       confirmDate: null,
       address: input.address,
@@ -52,8 +82,11 @@ export class PatientService {
       doctorName: doctor.name,
       patientId,
       doctorId: input.doctorId,
+      ...(clientRequestId ? { clientRequestId, clientRequestHash } : {}),
     });
-    return saveSlot(this.appointments.save(appointment));
+    const saved = await saveSlot(appointments.save(appointment));
+    delete saved.clientRequestHash;
+    return saved;
   }
 
   listAppointments(patientId: number) {
