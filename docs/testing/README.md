@@ -12,14 +12,16 @@ docker compose --env-file backend/.env up -d
 docker compose exec -T postgres psql -U postgres -c 'DROP DATABASE IF EXISTS dacn_test' -c 'CREATE DATABASE dacn_test'
 
 # 3. Backend :3000. Migration tự chạy khi khởi động (migrationsRun: true), admin được bootstrap từ backend/.env
-cd backend && DB_NAME=dacn_test SEPAY_API_KEY=local-e2e-sepay-key npm run start:dev
+cd backend && DB_NAME=dacn_test SEPAY_API_KEY=local-e2e-sepay-key \
+  PAYMENT_BANK_BIN=970422 PAYMENT_ACCOUNT_NO=0123456789 PAYMENT_ACCOUNT_NAME="E2E CLINIC" PAYMENT_BANK_NAME="E2E Bank" \
+  npm run start:dev
 
 # 4. AI service :8000 (chạy từ gốc repo). Cần ai_service/skin_disease_swinv2_best.pth (đã gitignore) và GEMINI_API_KEY trong ai_service/.env
 ai_service/.venv/bin/python -m pip install -r ai_service/requirements.txt pytest httpx
 ai_service/.venv/bin/uvicorn ai_service.app:app --host 0.0.0.0 --port 8000
 ```
 
-`SEPAY_API_KEY` để trống thì webhook từ chối mọi request (503); khi test, BE và bộ e2e dùng chung một key giả.
+`SEPAY_API_KEY` để trống thì webhook từ chối mọi request (503); khi test, BE và bộ e2e dùng chung một key giả. Tương tự, thiếu `PAYMENT_BANK_BIN` hoặc `PAYMENT_ACCOUNT_NO` thì thanh toán QR trả 503; lúc test dùng tài khoản giả như trên.
 
 Kiểm tra: `curl localhost:3000/` trả `401`, `curl localhost:8000/health` trả `{"status":"ok",...}`.
 

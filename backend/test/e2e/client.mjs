@@ -2,12 +2,13 @@
 export const baseUrl = process.env.API_BASE_URL ?? 'http://localhost:3000';
 
 /** JSON body by default; pass `form` (FormData) to send multipart like the Flutter app does. */
-export async function request(path, { method = 'GET', token, body, form } = {}) {
+export async function request(path, { method = 'GET', token, body, form, headers = {} } = {}) {
   const response = await fetch(`${baseUrl}${path}`, {
     method,
     headers: {
       ...(body ? { 'content-type': 'application/json' } : {}),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...headers,
     },
     body: form ?? (body ? JSON.stringify(body) : undefined),
   });
