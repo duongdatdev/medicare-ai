@@ -32,13 +32,14 @@ class StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final (bg, fg) = switch (tone) {
-      BadgeTone.primary => (AppColors.primarySoft, AppColors.primaryDark),
-      BadgeTone.success => (AppColors.successBg, AppColors.successFg),
-      BadgeTone.warning => (AppColors.warningBg, AppColors.warningFg),
-      BadgeTone.info => (AppColors.infoBg, AppColors.infoFg),
-      BadgeTone.danger => (AppColors.dangerBg, AppColors.dangerFg),
-      BadgeTone.neutral => (AppColors.neutralBg, AppColors.neutralFg),
+      BadgeTone.primary => (colors.primarySoft, colors.primaryDark),
+      BadgeTone.success => (colors.successBg, colors.successFg),
+      BadgeTone.warning => (colors.warningBg, colors.warningFg),
+      BadgeTone.info => (colors.infoBg, colors.infoFg),
+      BadgeTone.danger => (colors.dangerBg, colors.dangerFg),
+      BadgeTone.neutral => (colors.neutralBg, colors.neutralFg),
     };
 
     return Container(
@@ -89,35 +90,37 @@ class SectionHeader extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.center,
-    children: [
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            if (subtitle != null && subtitle!.isNotEmpty) ...[
-              const SizedBox(height: 2),
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Text(
-                subtitle!,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColors.textSecondary,
+                title,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colors.textPrimary,
                 ),
               ),
+              if (subtitle != null && subtitle!.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  subtitle!,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: colors.textSecondary),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
-      ),
-      ?trailing,
-    ],
-  );
+        ?trailing,
+      ],
+    );
+  }
 }
 
 /// Clean key-value display row for details and invoices.
@@ -138,40 +141,43 @@ class KeyValueRow extends StatelessWidget {
   final Color? valueColor;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (icon != null) ...[
-          Icon(icon, size: 18, color: AppColors.textSecondary),
-          const SizedBox(width: 8),
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 18, color: colors.textSecondary),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: bold ? colors.textPrimary : colors.textSecondary,
+                fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+                fontSize: bold ? 15 : 14,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                color: valueColor ?? colors.textPrimary,
+                fontWeight: bold ? FontWeight.w700 : FontWeight.w600,
+                fontSize: bold ? 16 : 14,
+              ),
+            ),
+          ),
         ],
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(
-              color: bold ? AppColors.textPrimary : AppColors.textSecondary,
-              fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
-              fontSize: bold ? 15 : 14,
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
-            style: TextStyle(
-              color: valueColor ?? AppColors.textPrimary,
-              fontWeight: bold ? FontWeight.w700 : FontWeight.w600,
-              fontSize: bold ? 16 : 14,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 /// Centered empty-state panel with tinted icon badge and optional action.
@@ -190,48 +196,50 @@ class EmptyStateView extends StatelessWidget {
   final Widget? action;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 360),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 68,
-              height: 68,
-              decoration: const BoxDecoration(
-                color: AppColors.primarySoft,
-                shape: BoxShape.circle,
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 68,
+                height: 68,
+                decoration: BoxDecoration(
+                  color: colors.primarySoft,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 32, color: colors.primary),
               ),
-              child: Icon(icon, size: 32, color: AppColors.primary),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            if (subtitle != null && subtitle!.isNotEmpty) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 16),
               Text(
-                subtitle!,
+                title,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppColors.textSecondary,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colors.textPrimary,
                 ),
               ),
+              if (subtitle != null && subtitle!.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  subtitle!,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: colors.textSecondary),
+                ),
+              ],
+              if (action != null) ...[const SizedBox(height: 16), action!],
             ],
-            if (action != null) ...[const SizedBox(height: 16), action!],
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Centered error-state panel with parsed error text and retry button.
@@ -248,52 +256,55 @@ class ErrorStateView extends StatelessWidget {
   final String retryLabel;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 380),
-        child: Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: const BoxDecoration(
-                    color: AppColors.dangerBg,
-                    shape: BoxShape.circle,
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: colors.dangerBg,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.error_outline,
+                      color: colors.dangerFg,
+                      size: 28,
+                    ),
                   ),
-                  child: const Icon(
-                    Icons.error_outline,
-                    color: AppColors.dangerFg,
-                    size: 28,
+                  const SizedBox(height: 12),
+                  Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: colors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  message,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.w600,
+                  const SizedBox(height: 14),
+                  OutlinedButton.icon(
+                    onPressed: onRetry,
+                    icon: const Icon(Icons.refresh),
+                    label: Text(retryLabel),
                   ),
-                ),
-                const SizedBox(height: 14),
-                OutlinedButton.icon(
-                  onPressed: onRetry,
-                  icon: const Icon(Icons.refresh),
-                  label: Text(retryLabel),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Inline alert banner for errors, hints, or disclaimers.
@@ -313,28 +324,29 @@ class ClinicBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final (bg, fg, defaultIcon) = switch (tone) {
       BadgeTone.danger => (
-        AppColors.dangerBg,
-        AppColors.dangerFg,
+        colors.dangerBg,
+        colors.dangerFg,
         Icons.error_outline,
       ),
       BadgeTone.warning => (
-        AppColors.warningBg,
-        AppColors.warningFg,
+        colors.warningBg,
+        colors.warningFg,
         Icons.warning_amber_rounded,
       ),
       BadgeTone.success => (
-        AppColors.successBg,
-        AppColors.successFg,
+        colors.successBg,
+        colors.successFg,
         Icons.check_circle_outline,
       ),
       BadgeTone.primary => (
-        AppColors.primarySoft,
-        AppColors.primaryDark,
+        colors.primarySoft,
+        colors.primaryDark,
         Icons.info_outline,
       ),
-      _ => (AppColors.infoBg, AppColors.infoFg, Icons.info_outline),
+      _ => (colors.infoBg, colors.infoFg, Icons.info_outline),
     };
 
     return Container(
@@ -384,39 +396,40 @@ class AppAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final resolved = Api.instance.resolveUrl(imagePath);
     final initials = _initials(name);
 
     return CircleAvatar(
       radius: radius,
-      backgroundColor: AppColors.primarySoft,
-      foregroundColor: AppColors.primaryDark,
+      backgroundColor: colors.primarySoft,
+      foregroundColor: colors.primaryDark,
       child: resolved == null
-          ? _fallback(initials)
+          ? _fallback(initials, colors)
           : ClipOval(
               child: Image.network(
                 resolved,
                 width: radius * 2,
                 height: radius * 2,
                 fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => _fallback(initials),
+                errorBuilder: (_, _, _) => _fallback(initials, colors),
               ),
             ),
     );
   }
 
-  Widget _fallback(String? initials) {
+  Widget _fallback(String? initials, AppColorTokens colors) {
     if (initials != null) {
       return Text(
         initials,
         style: TextStyle(
           fontSize: radius * 0.72,
           fontWeight: FontWeight.w700,
-          color: AppColors.primaryDark,
+          color: colors.primaryDark,
         ),
       );
     }
-    return Icon(fallbackIcon, size: radius, color: AppColors.primaryDark);
+    return Icon(fallbackIcon, size: radius, color: colors.primaryDark);
   }
 
   String? _initials(String? raw) {
@@ -445,12 +458,13 @@ class MetricTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final (bg, fg) = switch (tone) {
-      BadgeTone.success => (AppColors.successBg, AppColors.successFg),
-      BadgeTone.warning => (AppColors.warningBg, AppColors.warningFg),
-      BadgeTone.info => (AppColors.infoBg, AppColors.infoFg),
-      BadgeTone.danger => (AppColors.dangerBg, AppColors.dangerFg),
-      _ => (AppColors.primarySoft, AppColors.primaryDark),
+      BadgeTone.success => (colors.successBg, colors.successFg),
+      BadgeTone.warning => (colors.warningBg, colors.warningFg),
+      BadgeTone.info => (colors.infoBg, colors.infoFg),
+      BadgeTone.danger => (colors.dangerBg, colors.dangerFg),
+      _ => (colors.primarySoft, colors.primaryDark),
     };
 
     return Card(
@@ -475,14 +489,14 @@ class MetricTile extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
+                color: colors.textPrimary,
               ),
             ),
             const SizedBox(height: 2),
             Text(
               label,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.textSecondary,
+                color: colors.textSecondary,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -495,11 +509,7 @@ class MetricTile extends StatelessWidget {
 
 /// Constrains page content cleanly across mobile, tablet, and desktop widths.
 class ResponsiveCenter extends StatelessWidget {
-  const ResponsiveCenter({
-    required this.child,
-    this.maxWidth = 840,
-    super.key,
-  });
+  const ResponsiveCenter({required this.child, this.maxWidth = 840, super.key});
 
   final Widget child;
   final double maxWidth;
