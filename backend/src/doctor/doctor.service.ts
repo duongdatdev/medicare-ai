@@ -197,6 +197,9 @@ export class DoctorService {
     const patient = await this.patients.findOneBy({ id: patientId });
     const doctor = await this.doctors.findOneBy({ id: doctorId });
     if (!patient || !doctor) throw new NotFoundException();
+    if (!(await isOpenSlot(this.appointments.manager, doctorId, new Date(apTime)))) {
+      throw new ConflictException('Khung giờ không còn trống');
+    }
     return this.appointments.save(this.appointments.create({
       apTime: new Date(apTime), confirmDate: new Date(), address, note: note ?? null,
       doctorNote: null, confirmCondition: 0, cancelReason: null, canceledBy: null,
